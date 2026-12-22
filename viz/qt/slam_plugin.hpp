@@ -42,7 +42,7 @@ class SlamPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   srf_viz::qt::VizHost* host_ = nullptr;
   QDockWidget* dock_ = nullptr;
   QLabel* mode_label_ = nullptr;
-  QLabel* loaded_label_ = nullptr;  // 올라온 지도 (map_name) + origin/id (map_ids)
+  QLabel* loaded_label_ = nullptr;  // 올라온 지도 (map_name) + origin/id (map_list)
   QPushButton* slam_button_ = nullptr;
   QComboBox* map_combo_ = nullptr;
   QLineEdit* map_name_ = nullptr;
@@ -53,9 +53,9 @@ class SlamPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   QTimer* timer_ = nullptr;
   std::string last_map_status_;
   std::mutex loaded_mutex_;  // 구독 콜백 (다른 스레드) 과 화면이 같이 본다
-  std::string loaded_name_, loaded_ids_;  // 보는 로봇 것
-  std::map<std::string, std::string> lists_by_robot_, ids_by_robot_;  // 로봇 이름 → map_list · map_ids (복사 창이 쓴다)
-  srf_engine::Subscription<srf_engine::msgs::String> name_subscription_, ids_subscription_, list_subscription_;
+  std::string loaded_name_;  // 보는 로봇 것
+  std::map<std::string, std::string> lists_by_robot_;  // 로봇 이름 → map_list (복사 창이 쓴다)
+  srf_engine::Subscription<srf_engine::msgs::String> name_subscription_, list_subscription_;
   bool collision_enabled_ = true;
   bool active_ = false;
 };

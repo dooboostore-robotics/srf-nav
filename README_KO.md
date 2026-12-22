@@ -36,7 +36,7 @@ planner와 controller는 이름으로 등록되는 플러그인(`NavPlannerPlugi
 | `local_plan` | topic | controller_server | `nav_msgs/Path` |
 | `<costmap_name>/costmap` | topic (latched) | CostmapNode | `nav_msgs/OccupancyGrid` |
 | `<costmap_name>/costmap_voxels` | topic (latched) | CostmapNode (`voxel_layer`) | `sensor_msgs/PointCloud2` |
-| `<costmap_name>/set_publish` | service | CostmapNode | `std_srvs/SetBool` |
+| `<node>/set_parameters` 의 `enable_<topic>` | 파라미터 | 모든 노드 | bool: 그 토픽을 낸다 (`enable_cmd_vel`, `enable_costmap`, `enable_plan`, …) |
 | `speed_limit` | topic (latched) | CostmapNode (`speed_filter`) → controller_server | `nav2_msgs/SpeedLimit` |
 | `goal_status` | topic (latched) | bt_navigator | `std_msgs/String` |
 | `goal_pose` · `goal_poses` → `cmd_vel_nav` | topic | navigator | `geometry_msgs/PoseStamped` · `nav_msgs/Path` → `geometry_msgs/Twist` |
@@ -68,7 +68,7 @@ planner와 controller는 이름으로 등록되는 플러그인(`NavPlannerPlugi
 
 ### 1. 사전 준비
 
-CMake 3.25 이상, C++20 컴파일러, git, zlib(srf-engine용) — 그 외에는 없습니다.
+CMake 3.25 이상, C++20 컴파일러, git, zlib · zstd(srf-engine용) — 그 외에는 없습니다.
 
 CMake는 [srf-tf](https://github.com/dooboostore-robotics/srf-tf)와 [srf-map](https://github.com/dooboostore-robotics/srf-map)도 같은 방식(옆 폴더, 없으면 GitHub에서 받기; `SRF_TF_DIR`, `SRF_MAP_DIR`)으로 가져옵니다.
 
@@ -76,13 +76,13 @@ CMake는 [srf-tf](https://github.com/dooboostore-robotics/srf-tf)와 [srf-map](h
 
 ```bash
 xcode-select --install
-brew install cmake
+brew install cmake zstd
 ```
 
 **Ubuntu 24.04 / 26.04**:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev
 ```
 
 macOS에서는 Apple Clang 21(Xcode 27) + CMake 3.28, GCC 13 + CMake 3.28(Ubuntu 24.04), GCC 15 + CMake 4.2(Ubuntu 26.04)로 테스트했습니다.
@@ -195,7 +195,7 @@ srf_nav::BtNavigatorNode navigator(context);               // 이제 navigate_to
 
 웹 뷰어에서 `navigation` 은 global / local costmap · plan · local plan · 보낸 목표 · 웨이포인트도 2D · 3D 화면에 그리고, 지도 클릭 (목표 · Initialpose Estimate · 웨이포인트: `host.addMapTool`) 을 맡는다. 3D 탭에는 높이 층 costmap(`costmap_voxels`)이 부피로 그려지고, 목표를 놓아 높이·방향을 정한 뒤 보낼 수 있다(Qt 뷰어도 같다). `nav/navigate_to_pose` · `nav/compute_path_to_pose`는 선택 값 `z`를 받는다. 플러그인이 읽는 토픽 (costmap, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`) 은 플러그인이 중계한다.
 
-**SLAM / Map** 패널은 고른 로봇의 지도 목록만 보여 주고 (`이름 · origin/id`, 불러온 지도의 id 도), **다른 로봇에서 지도 복사해 오기** 버튼이 있다. 팝업에서 다른 로봇과 그 로봇의 지도, 저장할 이름 (기본은 원래 이름, 있으면 `-2`…) 을 고르고 **복사하고 사용** (복사 → `map/load` → localization) 이나 **복사만** 을 누른다. 복사는 gateway RPC `map/copy` {from: 로봇 꼬리표, name, as} 가 `get_map_file` / `put_map_file` ([srf-map](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_catalog.md#map-ids-mapid)) 로 한다. `map_ids` 도 중계한다.
+**SLAM / Map** 패널은 고른 로봇의 지도 목록만 보여 주고 (`이름 · origin/id`, 불러온 지도의 id 도), **다른 로봇에서 지도 복사해 오기** 버튼이 있다. 팝업에서 다른 로봇과 그 로봇의 지도, 저장할 이름 (기본은 원래 이름, 있으면 `-2`…) 을 고르고 **복사하고 사용** (복사 → `map/load` → localization) 이나 **복사만** 을 누른다. 복사는 gateway RPC `map/copy` {from: 로봇 꼬리표, name, as} 가 `get_map_file` / `put_map_file` ([srf-map](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_catalog.md#map-ids-mapid)) 로 한다. 로봇마다 `map_list` 에 지도와 그 origin · id 가 같이 온다 (`[{name, origin, id}]`).
 
 ![SLAM / Map 패널: 다른 로봇의 지도 복사](docs/images/slam-map-copy.png)
 

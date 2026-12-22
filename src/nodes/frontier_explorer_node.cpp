@@ -99,7 +99,7 @@ FrontierExplorerNode::FrontierExplorerNode(srf_engine::Context& context, std::st
       goal_timeout_(declare_parameter<double>("goal_timeout", 60.0, [](double v) { return v > 0.0; })) {
   register_codecs();  // so remote peers can send these goals / calls
   tf_listener_ = std::make_unique<srf_tf::TransformListener>(tf_buffer_, *this);
-  nav_ = std::make_unique<NavClient>(context, srf_nav::NAVIGATE_TO_POSE_ACTION);
+  nav_ = std::make_unique<NavClient>(*this, srf_nav::NAVIGATE_TO_POSE_ACTION);
   subscribe<srf_engine::msgs::OccupancyGrid>(
       map_topic_.value(),
       [this](const srf_engine::msgs::OccupancyGrid& grid) {
@@ -108,7 +108,7 @@ FrontierExplorerNode::FrontierExplorerNode(srf_engine::Context& context, std::st
         map_seen_ = true;
       },
       srf_engine::QOS_LATCHED);
-  server_ = std::make_unique<Server>(context, this->name(), [this](Handle& handle) { return execute(handle); });
+  server_ = std::make_unique<Server>(*this, this->name(), [this](Handle& handle) { return execute(handle); });
   logger().info("FrontierExplorer: action=%s map=%s", this->name().c_str(), map_topic_.value().c_str());
 }
 

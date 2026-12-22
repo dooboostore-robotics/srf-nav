@@ -37,6 +37,7 @@ VelocitySmootherNode::VelocitySmootherNode(srf_engine::Context& context, std::st
                                              timer_ = create_timer(1.0 / rate, [this] { tick(); });
                                            })),
       input_timeout_(declare_parameter<double>("input_timeout", 0.5, [](double value) { return value > 0.0; })) {
+  switch_topic(cmd_vel_out_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "아래쪽이 명령을 받지 못해 로봇이 선다"});
   const auto positive = [](double value) { return value > 0.0; };
   max_linear_accel_y_ = declare_parameter<double>("max_linear_accel_y", max_linear_accel_.value(), positive);
   max_linear_speed_y_ = declare_parameter<double>("max_linear_speed_y", max_linear_speed_.value(), positive);
@@ -98,7 +99,7 @@ void VelocitySmootherNode::tick() {
   output.linear.y = output_y_;
   output.linear.z = output_z_;
   output.angular.z = output_angular_;
-  publish(cmd_vel_out_topic_.value(), output, srf_engine::QOS_COMMAND);
+  publish(cmd_vel_out_topic_.value(), output, srf_engine::QOS_CMD_VEL);
 }
 
 }  // namespace srf_nav

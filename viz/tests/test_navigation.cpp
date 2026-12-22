@@ -1,8 +1,10 @@
 // 주행 기능 시험: 모델 규칙 (SLAM idle · 위치 모름) · 액션이 정말 나가는지 · 터미널 화면 시나리오
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <thread>
 
+#include "core/nav_actions.hpp"
 #include "core/navigation_model.hpp"
 #include "tui/navigation_plugin.hpp"
 #include "srf_engine/action.hpp"
@@ -30,7 +32,9 @@ class FakeNav {
                [this](auto& handle) {
                  last_x = handle.goal().pose.pose.position.x;
                  ++goals;
+                 driving = true;
                  while (!handle.is_cancel_requested() && !stop) std::this_thread::sleep_for(5ms);
+                 driving = false;
                  return srf_nav::NavigateToPoseResult{};
                }),
         plan_(context, srf_nav::COMPUTE_PATH_TO_POSE_ACTION, [](auto& handle) {
@@ -44,7 +48,7 @@ class FakeNav {
 
   std::atomic<int> goals{0};
   std::atomic<double> last_x{0.0};
-  std::atomic<bool> stop{false};
+  std::atomic<bool> stop{false}, driving{false};
 
  private:
   srf_engine::ActionServer<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback, srf_nav::NavigateToPoseResult> drive_;
@@ -62,6 +66,44 @@ bool until(srf_viz::tui::TuiDriver& drive, Pred pred) {
 }
 
 }  // namespace
+
+// 대상이 둘 이상일 때 [취소 / 정지]: 어느 로봇에 보냈든 · 누가 보냈든 대상 모두 선다 (srf-nav 이슈 #4)
+SRF_TEST(navigation_cancel_stops_every_target_robot) {
+  const auto options = [](const std::string& name, const std::vector<std::uint16_t>& servers = {}) {
+    srf_engine::Context::Options o;
+    o.network.name = name;
+    o.network.host = "127.0.0.1";
+    o.network.port = 0;
+    o.network.announce = false;
+    for (const auto port : servers) o.network.add_server("127.0.0.1", port);
+    return o;
+  };
+  srf_engine::Context w1(options("waffle1")), w2(options("waffle2"));
+  FakeNav nav1(w1), nav2(w2);
+  srf_engine::Context viz(options("viz", {w1.peer_network()->port(), w2.peer_network()->port()}));
+  srf_nav::viz::NavActions actions(viz);
+  srf_engine::ActionClient<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback, srf_nav::NavigateToPoseResult> panel(viz, srf_nav::NAVIGATE_TO_POSE_ACTION);
+  const auto to = [](const char* name) { return srf_engine::net::app_named(name); };
+  const std::vector<srf_engine::net::AppFilter> both{to("waffle1"), to("waffle2")};
+  const auto wait = [](auto pred) {
+    for (int i = 0; i < 500 && !pred(); ++i) std::this_thread::sleep_for(10ms);
+    return pred();
+  };
+  CHECK(wait([&] { return viz.peer_network()->peers().size() == 2; }));
+  msgs::PoseStamped goal;
+  goal.pose.position.x = 1.0;
+  CHECK(wait([&] { try { actions.go(goal, to("waffle1")); return true; } catch (const std::exception&) { return false; } }));
+  CHECK(wait([&] { try { actions.go(goal, to("waffle2")); return true; } catch (const std::exception&) { return false; } }));
+  CHECK(wait([&] { return nav1.driving && nav2.driving; }));
+  CHECK(actions.cancel(both));
+  CHECK(wait([&] { return !nav1.driving && !nav2.driving; }));  // 전에는 waffle2 가 안 섰다
+
+  const auto other = panel.send_goal(srf_nav::NavigateToPoseGoal{goal, ""}, {}, to("waffle2"));  // 다른 패널이 보낸 목표
+  CHECK(wait([&] { return nav2.driving.load(); }));
+  CHECK(actions.cancel(both));
+  CHECK(other->result(5.0).status == srf_engine::GoalStatus::Canceled);
+  CHECK(!actions.cancel(both));  // 가던 것이 없다
+}
 
 SRF_TEST(navigation_screen_guards_and_sends_initialpose_goal_preview) {
   srf_engine::Context context;
@@ -167,4 +209,60 @@ SRF_TEST(navigation_state_shows_every_robot_in_all_view) {
   app.robots().set_focus("d1");  // 보는 로봇이 있으면 그 로봇 것만
   CHECK_EQ(std::string("SLAM mapping"), model.slam_text());
   CHECK_EQ(std::string("목표 없음"), model.goal_text());
+}
+
+// 가는 길: 경로 위의 로봇에서 끝까지 남은 길이 · 이번 길의 가장 긴 것 대비 온 만큼
+SRF_TEST(navigation_trip_follows_the_plan) {
+  srf_engine::Context context;
+  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
+  srf_viz::tui::App app(context, {.title = "t"});
+  app.install(std::make_unique<srf_nav::viz::NavigationTuiPlugin>());
+  srf_nav::viz::NavigationModel model(app.bus(), app.store());
+  srf_viz::tui::TuiDriver drive(app, 120, 36);
+  const auto at = [&](double x) {
+    msgs::TransformStamped tf;
+    tf.header.frame_id = "map";
+    tf.child_frame_id = "base_footprint";
+    tf.transform.translation.x = x;
+    tf.transform.rotation.w = 1.0;
+    robot.publish("tf", msgs::TFMessage{{tf}});
+  };
+  const auto near = [&](double remaining, double ratio) {
+    const auto trip = model.trip(app.frames());
+    return trip && std::abs(trip->remaining - remaining) < 0.01 && std::abs(trip->ratio - ratio) < 0.01;
+  };
+  CHECK(!model.trip(app.frames()));  // 목표 없음
+  msgs::Path plan;  // ㄱ자: (0,0) → (2,0) → (2,2) = 4 m
+  plan.header.frame_id = "map";
+  for (const auto& [x, y] : {std::pair{0.0, 0.0}, std::pair{1.0, 0.0}, std::pair{2.0, 0.0}, std::pair{2.0, 1.0}, std::pair{2.0, 2.0}}) {
+    msgs::PoseStamped p;
+    p.pose.position.x = x;
+    p.pose.position.y = y;
+    plan.poses.push_back(p);
+  }
+  at(0.0);
+  robot.publish("plan", plan, srf_engine::QOS_LATCHED);
+  robot.publish("goal_status", msgs::String{"planning"}, srf_engine::QOS_LATCHED);
+  CHECK(until(drive, [&] { const auto trip = model.trip(app.frames()); return trip && std::isnan(trip->ratio); }));  // 앞 목표의 경로로 재지 않는다
+  robot.publish("goal_status", msgs::String{"following"}, srf_engine::QOS_LATCHED);
+  CHECK(until(drive, [&] { return near(4.0, 0.0); }));
+  at(1.0);
+  CHECK(until(drive, [&] { return near(3.0, 0.25); }));
+  CHECK(until(drive, [&] { return drive.shows("3.0 m"); }));  // 개요의 목표 줄
+  CHECK(drive.shows("●▸"));
+  // 가는 중에 새 목표 (planning 을 거치지 않는 navigator): 앞 길의 길이로 재지 않는다 · 갔다 돌아오는 길은 앞쪽 다리에 붙어 있다
+  for (auto& p : plan.poses) p.pose.position.y = 0.0;
+  for (std::size_t i = 0; i < plan.poses.size(); ++i) plan.poses[i].pose.position.x = std::vector<double>{1.0, 1.5, 2.0, 1.5, 0.5}[i];
+  robot.publish("plan", plan, srf_engine::QOS_LATCHED);
+  CHECK(until(drive, [&] { return near(2.5, 0.0); }));
+  at(1.5);
+  CHECK(until(drive, [&] { return near(2.0, 0.2); }));
+  at(2.0);
+  CHECK(until(drive, [&] { return near(1.5, 0.4); }));
+  at(1.5);
+  CHECK(until(drive, [&] { return near(1.0, 0.6); }));
+  robot.publish("goal_status", msgs::String{"reached"}, srf_engine::QOS_LATCHED);
+  CHECK(until(drive, [&] { return near(0.0, 1.0) && drive.shows("도착"); }));
+  robot.publish("goal_status", msgs::String{"plan failed (goal blocked?)"}, srf_engine::QOS_LATCHED);
+  CHECK(until(drive, [&] { return !model.trip(app.frames()); }));
 }

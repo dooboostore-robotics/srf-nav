@@ -1,5 +1,6 @@
 #include "tui/navigation_page.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -23,6 +24,24 @@ std::string where(core::Pose2 p) {
   return text;
 }
 }  // namespace
+
+tui::Line goal_line(NavigationModel& model, const core::Frames& frames) {
+  const std::string status = model.goal_status();
+  const bool failed = status.find("fail") != std::string::npos || status.find("abort") != std::string::npos;
+  tui::Line line{.text = "목표", .tone = failed ? core::Tone::Error : core::Tone::Normal, .value = status.empty() ? std::string("없음") : status};
+  const auto trip = model.trip(frames);
+  if (!trip) return line;
+  line.figure = core::Journey{trip->ratio};
+  if (trip->ratio >= 1.0) {
+    line.value = "도착";
+  } else if (!std::isnan(trip->remaining)) {
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.1f m", trip->remaining);
+    line.value = text;
+  }
+  if (status != "following" && status != "reached" && line.value != status) line.note = status;
+  return line;
+}
 
 NavigationPage::NavigationPage(tui::App& app, NavigationModel& model) : Menu("주행"), app_(app), model_(model) {
   add<tui::ActionItem>("i", "초기 위치 찍기 (initialpose)", [this] { pick_initial_pose(); });
@@ -55,12 +74,11 @@ void NavigationPage::sync_waypoints() {
 
 tui::Lines NavigationPage::center_lines() {
   sync_waypoints();
-  const std::string goal = model_.goal_status();
-  tui::Lines lines = {{"SLAM  " + model_.slam_status(), model_.localized() ? core::Tone::Good : core::Tone::Warn},
-                      {"목표  " + (goal.empty() ? std::string("없음") : goal)},
+  tui::Lines lines = {goal_line(model_, app_.frames()),  // 맨 위 — 80×24 에서는 한두 줄만 보인다
+                      {.text = "SLAM", .tone = model_.localized() ? core::Tone::Good : core::Tone::Warn, .value = model_.slam_status()},
                       {"경유점 " + std::to_string(model_.waypoints().size()) + "개"}};
   for (const auto& p : model_.waypoints()) lines.push_back({"  " + where(p), core::Tone::Dim});
-  lines.push_back({"도구  " + app_.map().tool().title(), core::Tone::Dim});
+  lines.push_back({.text = "도구", .tone = core::Tone::Dim, .value = app_.map().tool().title()});
   return lines;
 }
 

@@ -61,11 +61,11 @@ SRF_TEST(slam_page_lists_maps_toggles_saves_and_confirms_delete) {
   srf_viz::tui::App app(context, {.title = "t"});
   app.install(std::make_unique<srf_nav::viz::SlamTuiPlugin>());
   srf_viz::tui::TuiDriver drive(app, 120, 36);
-  robot.publish("map_list", msgs::String{"office\nlab\n"}, srf_engine::QOS_LATCHED);
+  robot.publish("map_list", msgs::String{R"([{"name":"office","origin":"","id":""},{"name":"lab","origin":"abcdef0123456789","id":"0123456789abcdef"}])"}, srf_engine::QOS_LATCHED);
 
   drive.press("s");  // 탭 글자 = 바로 그 탭
   CHECK(drive.shows("메인 › SLAM · 지도"));
-  CHECK(until(drive, [&] { return drive.shows("2) lab"); }));
+  CHECK(until(drive, [&] { return drive.shows("2) lab · abcdef/012345"); }));
   CHECK(drive.shows("저장된 지도가 없습니다") == false);
 
   drive.press("t");  // 항목 키 = 바로 실행: SLAM 켜기 → set_slam_mode "mapping"

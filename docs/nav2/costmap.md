@@ -122,7 +122,7 @@ Every `update_frequency` period it checks the robot pose (`global_frame → robo
 | Out | `<node_name>/costmap_voxels` | `sensor_msgs/PointCloud2` | `QOS_LATCHED` | every rebuild with height layers |
 | Out | `speed_limit` (`speed_limit_topic`) | `nav2_msgs/SpeedLimit` | `QOS_LATCHED` | `speed_filter`, when the value changes |
 
-Service `<node_name>/set_publish` (`std_srvs/SetBool`): `false` publishes one empty grid and stops publishing `costmap` (the costmap is still computed and used); `true` publishes again.
+Parameter `enable_costmap` (and `enable_costmap_voxels`, `enable_speed_limit`): `false` publishes one empty grid and stops publishing `costmap` (the costmap is still computed and used); `true` publishes again.
 
 ### Parameters
 

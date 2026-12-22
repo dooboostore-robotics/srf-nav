@@ -39,8 +39,10 @@ SRF_TEST(explore_finds_frontier_between_known_and_unknown) {
   CHECK(srf_nav::find_frontiers(room(30), 1.0, 5.0, 1000).empty());  // 너무 작게 걸러짐
 }
 
-SRF_TEST(explore_drives_to_frontiers_until_complete) {
-  srf_engine::Context context;
+static void run_explore_drives_to_frontiers_until_complete(std::vector<srf_engine::Remapping> remappings = {}) {
+  srf_engine::Context::Options options;
+  options.remappings = std::move(remappings);
+  srf_engine::Context context(options);
   srf_engine::Node world(context, "world");
   // 로봇 위치 TF (map → base_footprint)
   srf_engine::msgs::TFMessage tf;
@@ -58,7 +60,7 @@ SRF_TEST(explore_drives_to_frontiers_until_complete) {
   int known = 30;
   srf_engine::ActionServer<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback,
                     srf_nav::NavigateToPoseResult>
-      nav(context, srf_nav::NAVIGATE_TO_POSE_ACTION, [&](auto& handle) {
+      nav(world, srf_nav::NAVIGATE_TO_POSE_ACTION, [&](auto& handle) {
         std::lock_guard<std::mutex> lock(mutex);
         goals_x.push_back(handle.goal().pose.pose.position.x);
         known = std::min(100, known + 35);
@@ -66,7 +68,7 @@ SRF_TEST(explore_drives_to_frontiers_until_complete) {
         return srf_nav::NavigateToPoseResult{};
       });
   srf_nav::FrontierExplorerNode explorer(context, "explore", {{"replan_period", 0.2}});
-  srf_engine::ActionClient<srf_engine::msgs::String, srf_engine::msgs::String, srf_engine::msgs::String> client(context, "explore");
+  srf_engine::ActionClient<srf_engine::msgs::String, srf_engine::msgs::String, srf_engine::msgs::String> client(world, "explore");
   std::this_thread::sleep_for(std::chrono::milliseconds(200));
   const auto handle = client.send_goal(srf_engine::msgs::String{R"({"max_seconds":20})"});
   const auto outcome = handle->result(20.0);
@@ -77,4 +79,10 @@ SRF_TEST(explore_drives_to_frontiers_until_complete) {
   std::lock_guard<std::mutex> lock(mutex);
   CHECK(goals_x.size() >= 2);  // 30 → 65 → 100 열
   CHECK(goals_x.front() < goals_x.back());  // 점점 오른쪽(모르는 쪽)으로
+}
+
+SRF_TEST(explore_drives_to_frontiers_until_complete) { run_explore_drives_to_frontiers_until_complete(); }
+// 노드의 액션 이름을 바꿔도 서버 · 클라이언트가 같이 바뀌어 그대로 돈다 (Context::Options::remappings)
+SRF_TEST(explore_drives_to_frontiers_until_complete_remapped) {
+  run_explore_drives_to_frontiers_until_complete({{srf_nav::NAVIGATE_TO_POSE_ACTION, "robot1/navigate"}, {"explore", "robot1/explore"}});
 }

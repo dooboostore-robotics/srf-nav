@@ -98,6 +98,8 @@ class NavPlannerPlugin {
     return with_altitude(create_plan(costmap, start, goal), start.z, goal.z);
   }
   [[nodiscard]] virtual std::string type() const = 0;
+  // 사람이 읽는 한 줄 (list_plugins 서비스 · viz). 기본은 type() — 바깥 플러그인 (default-ws rl_nav) 이 안 덮어도 빌드된다
+  [[nodiscard]] virtual std::string description() const { return type(); }
 
  protected:
   srf_engine::Node* node_ = nullptr;

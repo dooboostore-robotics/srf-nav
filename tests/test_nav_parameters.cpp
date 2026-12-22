@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -15,6 +16,9 @@
 #include "srf_nav/nodes/collision_monitor_node.hpp"
 #include "srf_nav/nodes/controller_server_node.hpp"
 #include "srf_nav/nodes/costmap_node.hpp"
+#include "srf_nav/nodes/planner_server_node.hpp"
+#include "srf_nav/nodes/velocity_smoother_node.hpp"
+#include "srf_engine/util/json.hpp"
 #include "srf_tf/tf_topics.hpp"
 
 #include "test_framework.hpp"
@@ -171,4 +175,61 @@ SRF_TEST(nav_controller_server_frequency_rebuilds_tick_timer_and_plugins_are_rea
   plugins.value.type = static_cast<std::uint8_t>(rcl::ParameterType::StringArray);
   plugins.value.string_array_value = {"Other"};
   CHECK(rejected_read_only(set(client, controller.name(), {plugins})));
+}
+
+// <노드>/list_plugins: loaded = *_plugins 의 id 와 그 type · 설명, available = registry 의 모든 이름 (고르기는 파라미터 그대로)
+SRF_TEST(nav_servers_list_plugins_by_service) {
+  srf_engine::Context context;
+  srf_engine::Node client(context, "client");
+  srf_nav::CostmapNode costmap(context, "costmap", {{"plugins", std::vector<std::string>{"obstacle_layer"}}, {"rolling_window", true}});
+  srf_nav::PlannerServerNode planner(context, costmap, "planner_server",
+                                     {{"planner_plugins", std::vector<std::string>{"GridBased", "Theta"}},
+                                      {"Theta.plugin", "nav2_theta_star_planner::ThetaStarPlanner"}});
+  srf_nav::ControllerServerNode controller(context, costmap, "controller_server",
+                                           {{"FollowPath.plugin", "dwb_core::DWBLocalPlanner"}});
+  const auto list = [&](const std::string& node) {
+    return srf_engine::Json::parse(client.call_service<srf_engine::msgs::String, srf_engine::msgs::String>(node + "/list_plugins", {}).data)
+        .value_or(srf_engine::Json::object());
+  };
+  const auto check = [&](const srf_engine::Json& json, const std::map<std::string, std::string>& loaded, const std::vector<std::string>& builtin) {
+    CHECK_EQ(loaded.size(), json["loaded"].as_array().size());
+    for (const auto& item : json["loaded"].as_array()) {
+      CHECK(loaded.count(item["id"].as_string()) == 1);
+      CHECK_EQ(loaded.at(item["id"].as_string()), item["type"].as_string());
+      CHECK(!item["description"].as_string().empty());
+    }
+    std::vector<std::string> available;
+    for (const auto& item : json["available"].as_array()) {
+      available.push_back(item["type"].as_string());
+      CHECK(!item["description"].as_string().empty());
+    }
+    CHECK(available == builtin);
+  };
+  check(list("planner_server"),
+        {{"GridBased", "nav2_navfn_planner::NavfnPlanner"}, {"Theta", "nav2_theta_star_planner::ThetaStarPlanner"}},
+        srf_nav::builtin_planners().names());
+  check(list("controller_server"), {{"FollowPath", "dwb_core::DWBLocalPlanner"}}, srf_nav::builtin_controllers().names());
+  for (const char* old : {"planner_server/list_algorithms", "controller_server/list_algorithms"}) CHECK(!context.services().has_service(old));  // 옛 이름은 없다
+}
+
+
+// 속도 토픽을 끄면 0 을 한 번 내고 멎는다. 켜면 다시 낸다
+SRF_TEST(nav_velocity_topic_stops_with_one_zero) {
+  srf_engine::Context context;
+  srf_nav::VelocitySmootherNode smoother(context, "velocity_smoother");
+  srf_engine::Node io(context, "io");
+  std::mutex mutex;
+  std::vector<double> out;
+  auto sub = io.subscribe<srf_engine::msgs::Twist>("cmd_vel_smoothed", [&](const srf_engine::msgs::Twist& m) { std::lock_guard<std::mutex> lock(mutex); out.push_back(m.linear.x); }, srf_engine::QOS_KEEP_ALL);
+  const auto last = [&] { std::lock_guard<std::mutex> lock(mutex); return out.empty() ? 0.0 : out.back(); };
+  const auto drive = [&] { srf_engine::msgs::Twist twist; twist.linear.x = 0.2; io.publish("cmd_vel_mux", twist); };
+  CHECK(eventually([&] { drive(); return last() > 0.1; }));
+  smoother.set_parameter("enable_cmd_vel", false);
+  CHECK(eventually([&] { return last() == 0.0; }));
+  const auto count = [&] { std::lock_guard<std::mutex> lock(mutex); return out.size(); };
+  const auto stopped = count();
+  for (int i = 0; i < 20; ++i) drive(), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  CHECK_EQ(stopped, count());
+  smoother.set_parameter("enable_cmd_vel", true);
+  CHECK(eventually([&] { drive(); return last() > 0.1; }));
 }

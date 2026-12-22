@@ -3,6 +3,8 @@
 #include <stdexcept>
 #include <string>
 
+#include "srf_nav/codecs.hpp"
+
 namespace srf_nav::viz {
 
 namespace {
@@ -28,22 +30,18 @@ NavActions::NavActions(srf_engine::Context& context)
     : to_pose_(context, NAVIGATE_TO_POSE_ACTION),
       through_(context, NAVIGATE_THROUGH_POSES_ACTION),
       plan_to_pose_(context, COMPUTE_PATH_TO_POSE_ACTION),
-      plan_through_(context, COMPUTE_PATH_THROUGH_POSES_ACTION) {}
+      plan_through_(context, COMPUTE_PATH_THROUGH_POSES_ACTION) {
+  register_codecs();  // 목표 · 취소가 peer 너머 로봇으로 간다
+}
 
 NavActions::~NavActions() = default;
 
 void NavActions::go(const srf_engine::msgs::PoseStamped& goal, const srf_engine::net::AppFilter& to) {
-  auto handle = to_pose_.send_goal(NavigateToPoseGoal{goal, {}}, {}, to);
-  if (!handle->accepted()) throw std::runtime_error("navigate_to_pose 가 목표를 받지 않았습니다");
-  std::lock_guard<std::mutex> lock(mutex_);
-  driving_ = std::move(handle);
+  if (!to_pose_.send_goal(NavigateToPoseGoal{goal, {}}, {}, to)->accepted()) throw std::runtime_error("navigate_to_pose 가 목표를 받지 않았습니다");
 }
 
 void NavActions::go_through(const std::vector<srf_engine::msgs::PoseStamped>& goals, const srf_engine::net::AppFilter& to) {
-  auto handle = through_.send_goal(NavigateThroughPosesGoal{goals, {}}, {}, to);
-  if (!handle->accepted()) throw std::runtime_error("navigate_through_poses 가 경유점을 받지 않았습니다");
-  std::lock_guard<std::mutex> lock(mutex_);
-  driving_through_ = std::move(handle);
+  if (!through_.send_goal(NavigateThroughPosesGoal{goals, {}}, {}, to)->accepted()) throw std::runtime_error("navigate_through_poses 가 경유점을 받지 않았습니다");
 }
 
 srf_engine::msgs::Path NavActions::plan(const srf_engine::msgs::PoseStamped& goal, const srf_engine::net::AppFilter& to) {
@@ -59,17 +57,18 @@ srf_engine::msgs::Path NavActions::plan_through(const std::vector<srf_engine::ms
   return planned<ComputePathThroughPosesResult>(plan_through_.send_goal(request, {}, to)).path;
 }
 
-bool NavActions::cancel() {
-  decltype(driving_) one;
-  decltype(driving_through_) many;
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    one = std::exchange(driving_, nullptr);
-    many = std::exchange(driving_through_, nullptr);
-  }
+bool NavActions::cancel(const std::vector<srf_engine::net::AppFilter>& targets) {
   bool canceled = false;
-  if (one) canceled = one->cancel() || canceled;
-  if (many) canceled = many->cancel() || canceled;
+  std::string failed;
+  for (const auto& to : targets) {  // 한 로봇이 안 닿아도 나머지는 세운다
+    try {
+      const bool single = to_pose_.cancel_all_goals(to);
+      canceled = through_.cancel_all_goals(to) || single || canceled;
+    } catch (const std::exception& error) {
+      failed += (failed.empty() ? "" : " · ") + to.name + " " + error.what();
+    }
+  }
+  if (!failed.empty()) throw std::runtime_error("취소를 보내지 못했습니다: " + failed);
   return canceled;
 }
 

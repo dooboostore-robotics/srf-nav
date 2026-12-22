@@ -132,6 +132,8 @@ CollisionMonitorNode::CollisionMonitorNode(srf_engine::Context& context, std::st
                                                                  std::vector<std::string>{"PolygonStop", "PolygonSlow"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       observation_sources_(declare_parameter<std::vector<std::string>>("observation_sources",
                                                                        std::vector<std::string>{"scan"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})) {
+  switch_topic(cmd_vel_out_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "바퀴가 명령을 받지 못해 로봇이 선다 (충돌 검사를 끄는 것은 enabled)"});
+  switch_topic(status_topic_.value(), {.parameter = "enable_collision_status"});
   for (const auto& polygon_name : polygon_names_.value()) {
     const auto [default_points, unused] = default_polygon(polygon_name);
     (void)unused;
@@ -298,13 +300,13 @@ std::pair<double, double> CollisionMonitorNode::check(double linear, double angu
 void CollisionMonitorNode::on_cmd_vel(const srf_engine::msgs::Twist& twist) {
   if (!enabled_.value()) {
     state_ = "disabled";
-    publish(cmd_vel_out_topic_.value(), twist, srf_engine::QOS_COMMAND);
+    publish(cmd_vel_out_topic_.value(), twist, srf_engine::QOS_CMD_VEL);
     publish_status();
     return;
   }
   if (ignore_collision_during_teleop_.value() && now() - last_teleop_ <= teleop_timeout_.value()) {
     state_ = "teleop: collision check off";
-    publish(cmd_vel_out_topic_.value(), twist, srf_engine::QOS_COMMAND);
+    publish(cmd_vel_out_topic_.value(), twist, srf_engine::QOS_CMD_VEL);
     publish_status();
     return;
   }
@@ -322,7 +324,7 @@ void CollisionMonitorNode::on_cmd_vel(const srf_engine::msgs::Twist& twist) {
   }
   // 위아래 (드론) 는 바닥 다각형이 판단하지 못해 그대로 넘긴다. 관측이 없어 멈출 때만 같이 멈춘다 (제자리 hover)
   output.linear.z = state_.rfind("no fresh observation", 0) == 0 ? 0.0 : twist.linear.z;
-  publish(cmd_vel_out_topic_.value(), output, srf_engine::QOS_COMMAND);
+  publish(cmd_vel_out_topic_.value(), output, srf_engine::QOS_CMD_VEL);
   publish_status();
 }
 

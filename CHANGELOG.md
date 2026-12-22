@@ -7,8 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Terminal viewer: the goal is a robot moving along a line with the metres left on the plan (`NavigationModel::trip`); the SLAM page shows keyframes and loop closures.
+
 ### Changed
 
+- Every topic can be switched off and on while the node runs with a bool parameter (`enable_cmd_vel`, `enable_plan`, `enable_costmap`, …). It replaces the service `<costmap_name>/set_publish`. A switched-off velocity topic sends one zero first.
+- The web viewer's map import takes the robot as `name#id` (srf-viz tags).
+- `goal_status` names the new `GoalStatus::Unknown` (link to the server lost) `unknown`.
+- `cmd_vel` from the controller server, velocity smoother and collision monitor uses `QOS_CMD_VEL` (dropped once older than 0.3 s).
+- `BtNavigatorNode` and `FrontierExplorerNode` create all their actions from the node, so name remapping (`Context::Options::remappings`) covers them and they show up in the node's diagnostics.
+- SLAM / Map panel (web, Qt, TUI) and map editor read `map_list` as srf-map's JSON array `[{name, origin, id}]`; the `map_ids` topic is gone (no longer relayed). The TUI map list shows `name · origin/id` too.
 - The map nodes moved to [srf-map](https://github.com/dooboostore-robotics/srf-map): `srf_nav::MapServerNode` · `MapSaverNode` · `MapCatalogNode` → `srf_map::…` (`srf_map/nodes/map_*_node.hpp`), `srf_nav/map_srv.hpp` → `srf_map/map_srv.hpp` (`srf_map::LoadMapRequest`, …), their codecs → `srf_map::register_codecs()` (still called by `srf_nav::register_codecs()`). Node names, services, wire names and parameters are unchanged. The costmap stays here.
 - Node classes and their files end in `Node`: `BtNavigator`, `Navigator`, `PlannerServer`, `ControllerServer`, `BehaviorServer`, `VelocitySmoother`, `CollisionMonitor`, `MapServer`, `MapSaver`, `MapCatalog`, `FrontierExplorer` → `…Node` (`nodes/map_server.hpp` → `nodes/map_server_node.hpp`, …); `nodes/costmap.hpp` → `nodes/costmap_node.hpp`. Node names, topics, services and parameters are unchanged.
 - Web `navigation` plugin now draws the costmaps, plan, local plan, goal and waypoints and handles goal / 2D Pose / waypoint map clicks (moved from the srf-viz core); the web plugins relay the nav and map topics they read.

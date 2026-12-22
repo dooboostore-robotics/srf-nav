@@ -42,42 +42,51 @@ inline std::string suggest_copy_name(const std::string& name, const std::vector<
   return candidate;
 }
 
-// map_ids ({이름: {origin, id}}) 에서 지도 하나의 꼬리표. 짧게 " · 1a2b3c/4d5e6f", 길게 " · origin 1a2b3c · id 4d5e6f". id 가 없으면 ""
-inline std::string map_id_text(const std::string& ids_json, const std::string& name, bool long_form) {
-  const auto ids = srf_engine::Json::parse(ids_json);
-  if (!ids || name.empty() || !(*ids)[name].is_object()) return {};
-  const auto& entry = (*ids)[name];
-  const std::string id = entry["id"].as_string().substr(0, 6), origin = entry["origin"].as_string().substr(0, 6);
-  if (id.empty()) return {};
-  return long_form ? " · origin " + origin + " · id " + id : " · " + origin + "/" + id;
+// map_list 의 지도 하나. origin = 처음 만들 때 정해 안 바뀐다, id = 고칠 때마다 새로 (id 없는 지도는 둘 다 "")
+struct MapEntry {
+  std::string name, origin, id;
+  bool operator==(const MapEntry&) const = default;
+};
+
+// map_list (JSON [{name, origin, id}, ...]) → 지도들. 읽지 못하면 빈 목록
+inline std::vector<MapEntry> map_entries(const std::string& json) {
+  std::vector<MapEntry> maps;
+  const auto parsed = srf_engine::Json::parse(json);
+  if (!parsed || !parsed->is_array()) return maps;
+  for (const auto& item : parsed->as_array()) {
+    if (!item["name"].as_string().empty()) maps.push_back({item["name"].as_string(), item["origin"].as_string(), item["id"].as_string()});
+  }
+  return maps;
 }
 
-inline std::vector<std::string> split_lines(const std::string& text) {
-  std::vector<std::string> lines;
-  std::istringstream stream(text);
-  for (std::string line; std::getline(stream, line);) {
-    if (!line.empty()) lines.push_back(line);
+// 지도 하나의 꼬리표. 짧게 " · 1a2b3c/4d5e6f", 길게 " · origin 1a2b3c · id 4d5e6f". 그 지도가 없거나 id 가 없으면 ""
+inline std::string map_id_text(const std::vector<MapEntry>& maps, const std::string& name, bool long_form) {
+  for (const auto& map : maps) {
+    if (map.name != name || map.id.empty()) continue;
+    const std::string id = map.id.substr(0, 6), origin = map.origin.substr(0, 6);
+    return long_form ? " · origin " + origin + " · id " + id : " · " + origin + "/" + id;
   }
-  return lines;
+  return {};
 }
 
-// 플러그인 클래스 이름 → 사람이 읽는 알고리즘 (web navigation.js 의 ALGO 표). 모르면 클래스 이름 ("nav2::X" 의 X)
-inline std::string algorithm_text(const std::string& plugin) {
-  const std::string name = plugin.substr(plugin.rfind(':') == std::string::npos ? 0 : plugin.rfind(':') + 1);
-  static const std::pair<const char*, const char*> table[] = {
-      {"NavfnPlanner", "NavFn — 격자 Dijkstra (최단 경로)"},
-      {"ThetaStarPlanner", "Theta* — 격자 A* + 시야 직선 (꺾임 적음)"},
-      {"SmacPlanner2D", "Smac 2D — 격자 A*"},
-      {"SmacPlannerHybrid", "Smac Hybrid-A* — 회전 반경 고려 (차량형)"},
-      {"RegulatedPurePursuitController", "Regulated Pure Pursuit — 경로 앞 점 추종 (곡률·장애물 감속, 큰 각도는 제자리 회전)"},
-      {"MPPIController", "MPPI — 샘플 궤적 최적화 (모델 예측)"},
-      {"DWBLocalPlanner", "DWB — 속도 창 탐색 (Dynamic Window)"},
-      {"RotationShimController", "Rotation Shim — 먼저 제자리 회전 후 다른 제어기"},
-  };
-  for (const auto& [key, text] : table) {
-    if (name == key) return text;
+// <노드>/list_plugins 의 JSON → 한 줄 (web navigation.js 와 같다). 읽지 못하거나 비면 "-"
+//   planner: "첫 id (설명) — 목록: id, …" (planner_id 를 비운 목표는 이름 순 첫 플러그인) · controller: "id: 설명, …". 뒤에 " · 쓸 수 있는: 클래스, …"
+inline std::string plugins_text(const std::string& json, bool planner) {
+  const auto parsed = srf_engine::Json::parse(json);
+  if (!parsed || (*parsed)["loaded"].as_array().empty()) return "-";
+  const auto& loaded = (*parsed)["loaded"].as_array();
+  std::string text, ids, all;
+  for (const auto& item : loaded) ids += (ids.empty() ? "" : ", ") + item["id"].as_string();
+  if (planner) {
+    text = loaded.front()["id"].as_string() + " (" + loaded.front()["description"].as_string() + ") — 목록: " + ids;
+  } else {
+    for (const auto& item : loaded) text += (text.empty() ? "" : ", ") + item["id"].as_string() + ": " + item["description"].as_string();
   }
-  return name.empty() ? "-" : name;
+  for (const auto& item : (*parsed)["available"].as_array()) {
+    const std::string type = item["type"].as_string();
+    all += (all.empty() ? "" : ", ") + type.substr(type.rfind(':') == std::string::npos ? 0 : type.rfind(':') + 1);
+  }
+  return all.empty() ? text : text + " · 쓸 수 있는: " + all;
 }
 
 }  // namespace srf_nav::viz

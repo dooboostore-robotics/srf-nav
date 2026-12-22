@@ -46,9 +46,6 @@ struct NavigationPlugin::Actions {
   using PathClient = srf_engine::ActionClient<ComputePathToPoseGoal, ComputePathToPoseFeedback, ComputePathToPoseResult>;
   using PathThroughClient =
       srf_engine::ActionClient<ComputePathThroughPosesGoal, ComputePathThroughPosesFeedback, ComputePathThroughPosesResult>;
-  using NavHandle = srf_engine::ClientGoalHandle<NavigateToPoseGoal, NavigateToPoseFeedback, NavigateToPoseResult>;
-  using ThroughHandle =
-      srf_engine::ClientGoalHandle<NavigateThroughPosesGoal, NavigateThroughPosesFeedback, NavigateThroughPosesResult>;
 
   explicit Actions(srf_engine::Context& context)
       : nav_client(context, NAVIGATE_TO_POSE_ACTION),
@@ -58,15 +55,8 @@ struct NavigationPlugin::Actions {
 
   bool navigate_to_pose(const srf_engine::msgs::PoseStamped& goal, std::string& error) {
     try {
-      std::lock_guard<std::mutex> lock(mutex);
-      if (through_handle) {
-        (void)through_handle->cancel();
-        through_handle.reset();
-      }
-      nav_handle = nav_client.send_goal(NavigateToPoseGoal{goal, ""});
-      if (!nav_handle->accepted()) {
+      if (!nav_client.send_goal(NavigateToPoseGoal{goal, ""})->accepted()) {  // 가던 목표 (경유점 포함) 는 bt_navigator 가 새것으로 바꾼다
         error = "navigate_to_pose goal이 거부됐다";
-        nav_handle.reset();
         return false;
       }
       error.clear();
@@ -98,15 +88,8 @@ struct NavigationPlugin::Actions {
       return false;
     }
     try {
-      std::lock_guard<std::mutex> lock(mutex);
-      if (nav_handle) {
-        (void)nav_handle->cancel();
-        nav_handle.reset();
-      }
-      through_handle = through_client.send_goal(NavigateThroughPosesGoal{goals, ""});
-      if (!through_handle->accepted()) {
+      if (!through_client.send_goal(NavigateThroughPosesGoal{goals, ""})->accepted()) {
         error = "navigate_through_poses goal이 거부됐다";
-        through_handle.reset();
         return false;
       }
       error.clear();
@@ -136,32 +119,25 @@ struct NavigationPlugin::Actions {
     }
   }
 
-  bool cancel_navigation(std::string& error) {
-    try {
-      std::lock_guard<std::mutex> lock(mutex);
-      if (nav_handle) {
-        (void)nav_handle->cancel();
-        nav_handle.reset();
+  // 대상마다 그 로봇의 이동 목표를 모두 (누가 보냈든). 취소한 것이 있으면 true, 못 보낸 로봇은 error 에
+  bool cancel_navigation(const std::vector<srf_engine::net::AppFilter>& targets, std::string& error) {
+    bool canceled = false;
+    error.clear();
+    for (const auto& to : targets) {  // 한 로봇이 안 닿아도 나머지는 세운다
+      try {
+        const bool single = nav_client.cancel_all_goals(to);
+        canceled = through_client.cancel_all_goals(to) || single || canceled;
+      } catch (const std::exception& exception) {
+        error += (error.empty() ? "" : " · ") + to.name + " " + exception.what();
       }
-      if (through_handle) {
-        (void)through_handle->cancel();
-        through_handle.reset();
-      }
-      error.clear();
-      return true;
-    } catch (const std::exception& exception) {
-      error = exception.what();
-      return false;
     }
+    return canceled;
   }
 
   NavClient nav_client;
   ThroughClient through_client;
   PathClient path_client;
   PathThroughClient path_through_client;
-  std::shared_ptr<NavHandle> nav_handle;
-  std::shared_ptr<ThroughHandle> through_handle;
-  std::mutex mutex;
 };
 
 NavigationPlugin::NavigationPlugin()
@@ -213,11 +189,11 @@ void NavigationPlugin::initialize(VizHost& host) {
     sync_waypoints();
     update_multi_label();
     std::string error;
-    actions_->cancel_navigation(error);  // 이 viz 가 보낸 목표 (★ 에게)
+    const bool canceled = actions_->cancel_navigation(host_->model().target_filters(), error);
     host_->model().publish_cmd_vel(0.0, 0.0);  // 정지는 대상 모두에게
     host_->scene().set_goal(std::nullopt);  // 목표 표식 (놓아 둔 것 포함) 도 지운다
     host_->map_view().set_goal(std::nullopt);
-    status_->setText(error.empty() ? "cancel requested" : QString::fromStdString(error));
+    status_->setText(!error.empty() ? QString::fromStdString(error) : canceled ? "cancel requested" : "가던 목표가 없다");
     update_buttons();
   });
 
@@ -258,7 +234,7 @@ void NavigationPlugin::initialize(VizHost& host) {
     sync_waypoints();
     update_multi_label();
     std::string error;
-    actions_->cancel_navigation(error);
+    actions_->cancel_navigation(host_->model().target_filters(), error);
     status_->setText(error.empty() ? "waypoints cleared" : QString::fromStdString(error));
     update_buttons();
   });
@@ -368,7 +344,7 @@ void NavigationPlugin::update_hint() {
   }
 }
 
-// web 과 같다: planner_server 는 목표의 planner_id 가 비면 이름 순 첫 플러그인 (std::map 의 begin) 을 쓴다.
+// web 과 같다: 플러그인은 서버의 <노드>/list_plugins 가 알려준다 (글 규칙은 core/nav_text.hpp plugins_text)
 bool NavigationPlugin::load_plugin_names() {
   if (host_ == nullptr || plugins_label_ == nullptr) {
     return false;
@@ -376,42 +352,19 @@ bool NavigationPlugin::load_plugin_names() {
   const auto* peer = host_->model().node().context().peer_network();
   if (peer != nullptr) {  // peer discovery 전에 동기 RPC 로 UI 를 막지 않는다
     const auto services = peer->remote_services();
-    if (std::find(services.begin(), services.end(), "planner_server/get_parameters") == services.end()) {
+    if (std::find(services.begin(), services.end(), "planner_server/list_plugins") == services.end()) {
       return false;
     }
   }
-  const auto list = [this](const std::string& node, const std::string& key) {
-    std::vector<std::string> ids;
-    const auto value = host_->model().get_parameter(node, key);
-    if (value && std::holds_alternative<std::vector<std::string>>(*value)) {
-      ids = std::get<std::vector<std::string>>(*value);
+  const auto text_of = [this](const std::string& node, bool planner) {
+    try {
+      return plugins_text(host_->model().node().call_service<srf_engine::msgs::String, srf_engine::msgs::String>(
+                                 node + "/list_plugins", srf_engine::msgs::String{}).data, planner);
+    } catch (const std::exception& error) {
+      return std::string("읽기 실패: ") + error.what();
     }
-    return ids;
   };
-  const auto plugin_of = [this](const std::string& node, const std::string& id) {
-    const auto value = host_->model().get_parameter(node, id + ".plugin");
-    std::string name = value && std::holds_alternative<std::string>(*value) ? std::get<std::string>(*value) : "-";
-    return algorithm_text(name);
-  };
-  const auto planners = list("planner_server", "planner_plugins");
-  QString text = "planner: ";
-  if (planners.empty()) {
-    text += "-";
-  } else {
-    const std::string fallback = *std::min_element(planners.begin(), planners.end());
-    std::string all;
-    for (const auto& id : planners) all += (all.empty() ? "" : ", ") + id;
-    text += QString::fromStdString(fallback + " (" + plugin_of("planner_server", fallback) + ") — 목록: " + all);
-  }
-  text += "\ncontroller: ";
-  const auto controllers = list("controller_server", "controller_plugins");
-  for (std::size_t i = 0; i < controllers.size(); ++i) {
-    text += QString::fromStdString((i ? ", " : "") + controllers[i] + ": " + plugin_of("controller_server", controllers[i]));
-  }
-  if (controllers.empty()) {
-    text += "-";
-  }
-  plugins_label_->setText(text);
+  plugins_label_->setText(QString::fromStdString("planner: " + text_of("planner_server", true) + "\ncontroller: " + text_of("controller_server", false)));
   return true;
 }
 

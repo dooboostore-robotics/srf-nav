@@ -4,6 +4,10 @@
 
 #include "srf_viz/tui/plugin.hpp"
 
+namespace srf_viz::core {
+class DeviceStatus;
+}
+
 namespace srf_nav::viz {
 
 class MapCatalogModel;
@@ -17,6 +21,7 @@ class SlamTuiPlugin final : public srf_viz::tui::Plugin {
 
  private:
   std::unique_ptr<MapCatalogModel> model_;
+  std::unique_ptr<srf_viz::core::DeviceStatus> loop_;  // cartographer 의 진단 (keyframe · loop)
 };
 
 }  // namespace srf_nav::viz

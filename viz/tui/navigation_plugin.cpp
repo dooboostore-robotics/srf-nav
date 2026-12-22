@@ -37,7 +37,10 @@ void NavigationTuiPlugin::install(tui::App& app) {
   app.window().state_bar().add<tui::TextState>(
       1, [&model] { return model.goal_text(); },
       [&model] { const auto s = model.goal_text(); return s.find("fail") != std::string::npos || s.find("abort") != std::string::npos ? core::Tone::Error : core::Tone::Normal; },
-      open);
+      open, [&app, &model]() -> tui::Lines {
+        if (app.robots().focus().empty() && app.robots().names().size() > 1) return {{model.goal_text()}};
+        return {goal_line(model, app.frames())};
+      });
   app.window().main_menu().add<tui::GoMenu>("n", "주행 (목표 · 경유점)", app.window(), [&app] { return app.navigator().make("navigation"); });
 }
 

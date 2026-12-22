@@ -52,6 +52,11 @@ NavigatorNode::NavigatorNode(srf_engine::Context& context, std::string name, std
   cmd_vel_topic_ = declare_parameter<std::string>("cmd_vel_topic", std::string("cmd_vel_nav"));
   global_costmap_topic_ = declare_parameter<std::string>("global_costmap_topic", std::string("global_costmap/costmap"));
   local_costmap_topic_ = declare_parameter<std::string>("local_costmap_topic", std::string("local_costmap/costmap"));
+  switch_topic(plan_topic_.value(), {.parameter = "enable_plan", .clear = true});
+  switch_topic(status_topic_.value(), {.parameter = "enable_goal_status"});
+  switch_topic(cmd_vel_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "로봇이 목표로 가지 않는다"});
+  switch_topic(global_costmap_topic_.value(), {.parameter = "enable_global_costmap", .clear = true});
+  switch_topic(local_costmap_topic_.value(), {.parameter = "enable_local_costmap", .clear = true});
   map_frame_ = declare_parameter<std::string>("map_frame", std::string("map"));
   robot_frame_ = declare_parameter<std::string>("robot_frame", std::string("base_footprint"));
   // 박자는 서비스로 바꾸면 타이머를 새 주기로 다시 만든다
@@ -400,7 +405,7 @@ void NavigatorNode::publish_global_costmap() {
 }
 
 void NavigatorNode::publish_local_costmap() {
-  if (!grid_ || !grid_->valid()) {
+  if (!grid_ || !grid_->valid() || !publishes(local_costmap_topic_.value())) {
     return;
   }
   const auto pose = robot_pose();

@@ -440,11 +440,11 @@ nav.sendWaypoints = (preview) => {
     return response;
   });
 };
-// 취소 · 정지는 대상 모두에게
+// 취소 · 정지는 대상 모두에게 — 로봇마다 그 로봇의 이동 목표를 모두 (다른 패널 · App 이 보낸 것까지)
 nav.cancel = () => host.rpcTargets('nav/cancel').then((replies) => {
   const failed = replies.filter((reply) => reply.error);
   if (failed.length) host.toast(`cancel: ${failed.map((reply) => `${host.robotLabel(reply.origin) || 'robot'} ${reply.error.message}`).join(' · ')}`);
-  return { ok: !failed.length };
+  return { ok: !failed.length, canceled: replies.some((reply) => reply.value?.canceled) };
 });
 
 function addNavigationDisplays(viewerHost) {
@@ -600,8 +600,8 @@ export function init(host) {
   const cancelButton = button(poseRow, '취소 / 정지', async () => {
     nav.waypoints = [];
     nav.lastGoal = null;  // 목표 표식 (놓아 둔 것 포함) 도 지운다
-    await nav.cancel();
-    setLevel(status, 'cancel requested', 'warn');
+    const { ok, canceled } = await nav.cancel();
+    setLevel(status, !ok ? '취소를 보내지 못한 로봇이 있다' : canceled ? 'cancel requested' : '가던 목표가 없다', ok ? 'warn' : 'bad');
   }, 'danger');
 
   // ---- 단일 목표 ----
@@ -828,35 +828,25 @@ export function init(host) {
 
 
   (async () => {
-    // 플러그인 이름 → 알고리즘 (사람이 읽는 말)
-    const ALGO = {
-      NavfnPlanner: 'NavFn — 격자 Dijkstra (최단 경로)',
-      ThetaStarPlanner: 'Theta* — 격자 A* + 시야 직선 (꺾임 적음)',
-      SmacPlanner2D: 'Smac 2D — 격자 A*',
-      SmacPlannerHybrid: 'Smac Hybrid-A* — 회전 반경 고려 (차량형)',
-      RegulatedPurePursuitController: 'Regulated Pure Pursuit — 경로 앞 점 추종 (곡률·장애물 감속, 큰 각도는 제자리 회전)',
-      MPPIController: 'MPPI — 샘플 궤적 최적화 (모델 예측)',
-      DWBLocalPlanner: 'DWB — 속도 창 탐색 (Dynamic Window)',
-      RotationShimController: 'Rotation Shim — 먼저 제자리 회전 후 다른 제어기',
+    // 플러그인은 서버가 알려준다 (<노드>/list_plugins): loaded = 지금 쓰는 id · 설명, available = 고를 수 있는 것
+    const list = async (node) => {
+      const { loaded = [], available = [] } = await host.rpc('nav/list_plugins', { node });
+      const all = available.map((item) => String(item.type).split('::').pop()).join(', ');
+      return { loaded, tail: all ? ` · 쓸 수 있는: ${all}` : '' };
     };
-    const short = (plugin) => { const name = String(plugin || '-').split('::').pop(); return ALGO[name] || name; };
     try {
-      const planner = await host.getParameters('planner_server', ['planner_plugins']);
-      const ids = [...(planner.values?.planner_plugins || [])];
-      const plugins = ids.length ? (await host.getParameters('planner_server', ids.map((id) => `${id}.plugin`))).values || {} : {};
-      // planner_id 를 비운 목표는 이름 순 첫 플러그인 (planner_server: std::map 의 begin)
-      const fallback = [...ids].sort()[0];
-      plannerRow.textContent = ids.length
-        ? `${fallback} (${short(plugins[`${fallback}.plugin`])}) — 목록: ${ids.join(', ')}`
+      const { loaded, tail } = await list('planner_server');
+      // planner_id 를 비운 목표는 이름 순 첫 플러그인 (planner_server: std::map 의 begin = loaded 첫째)
+      const first = loaded[0];
+      plannerRow.textContent = first
+        ? `${first.id} (${first.description}) — 목록: ${loaded.map((item) => item.id).join(', ')}${tail}`
         : '-';
     } catch (error) {
       plannerRow.textContent = `읽기 실패: ${error.message}`;
     }
     try {
-      const controller = await host.getParameters('controller_server', ['controller_plugins']);
-      const ids = [...(controller.values?.controller_plugins || [])];
-      const plugins = ids.length ? (await host.getParameters('controller_server', ids.map((id) => `${id}.plugin`))).values || {} : {};
-      controllerRow.textContent = ids.map((id) => `${id}: ${short(plugins[`${id}.plugin`])}`).join(', ') || '-';
+      const { loaded, tail } = await list('controller_server');
+      controllerRow.textContent = loaded.length ? loaded.map((item) => `${item.id}: ${item.description}`).join(', ') + tail : '-';
     } catch (error) {
       controllerRow.textContent = `읽기 실패: ${error.message}`;
     }

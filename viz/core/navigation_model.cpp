@@ -1,6 +1,10 @@
 #include "core/navigation_model.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <map>
+#include <set>
 #include <stdexcept>
 #include <utility>
 
@@ -9,6 +13,8 @@
 #include "srf_engine/qos.hpp"
 #include "srf_nav/codecs.hpp"
 #include "srf_viz/core/bus.hpp"
+#include "srf_viz/core/frames.hpp"
+#include "srf_viz/core/models/map/map_layer_set.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/core/store.hpp"
 
@@ -23,6 +29,7 @@ NavigationModel::NavigationModel(srf_viz::core::Bus& bus, srf_viz::core::Store& 
     : bus_(bus),
       slam_(store.topic<msgs::String>("slam_status", srf_engine::QOS_LATCHED)),
       goal_(store.topic<msgs::String>("goal_status", srf_engine::QOS_LATCHED)),
+      plan_(store.topic<msgs::Path>("plan", srf_engine::QOS_LATCHED)),
       preview_path_(std::make_shared<srf_viz::core::TopicSlot<msgs::Path>>("preview_path", store.dispatcher(), bus.robots())),
       actions_(std::make_shared<NavActions>(bus.node().context())) {
   register_codecs();  // nav2 액션이 peer 너머 로봇으로 간다
@@ -38,6 +45,57 @@ std::string NavigationModel::slam_status() const {
 std::string NavigationModel::goal_status() const {
   const auto message = goal_.latest();
   return message ? message->data : std::string();
+}
+
+namespace {
+double gap(srf_viz::core::Point2 a, srf_viz::core::Point2 b) { return std::hypot(a.x - b.x, a.y - b.y); }
+
+// path[from] 부터 앞으로 reach [m] 안에서 robot 에 가장 가까운 점
+std::size_t nearest(const std::vector<srf_viz::core::Point2>& path, srf_viz::core::Point2 robot, std::size_t from, double reach) {
+  std::size_t best = from;
+  double walked = 0.0;
+  for (std::size_t i = from + 1; i < path.size() && (walked += gap(path[i - 1], path[i])) <= reach; ++i) {
+    if (gap(path[i], robot) < gap(path[best], robot)) best = i;
+  }
+  return best;
+}
+}  // namespace
+
+std::optional<NavigationModel::Trip> NavigationModel::trip(const srf_viz::core::Frames& frames) {
+  static const std::set<std::string> kMoving = {"planning", "following", "recovering", "waypoint reached", "aligning waypoint"};
+  constexpr double kUnknown = std::numeric_limits<double>::quiet_NaN();
+  constexpr double kStep = 1.0, kOff = 0.5, kSameGoal = 0.1;  // [m]
+  const std::string robot = bus_.robots().focus();
+  if (robot.empty() && goal_.robots().size() > 1) return std::nullopt;  // 상태 · 경로가 서로 다른 로봇 것일 수 있다
+  const std::string status = goal_status();
+  if (kMoving.count(status) == 0) {
+    trip_ = {};
+    return status == "reached" ? std::optional<Trip>({1.0, 0.0}) : std::nullopt;
+  }
+  const auto plan = plan_.latest();
+  const auto pose = frames.pose(srf_viz::core::MapLayerOptions{}.robot_frame);
+  std::vector<srf_viz::core::Point2> points;
+  if (plan && pose && status != "planning") {  // planning 동안의 plan 은 앞 목표의 것이다
+    for (const auto& p : plan->poses) points.push_back({p.pose.position.x, p.pose.position.y});
+    points = frames.to_fixed(plan->header.frame_id, points);
+  }
+  if (points.empty()) {
+    trip_ = {};
+    return Trip{kUnknown, kUnknown};
+  }
+  if (robot != trip_.robot || gap(points.back(), trip_.goal) > kSameGoal) trip_ = {};  // 새 목표
+  trip_.robot = robot;
+  trip_.goal = points.back();
+  // 갔다 돌아오는 길은 두 번 지난다: 새 경로면 전체에서, 그다음은 있던 점의 조금 앞까지만 찾는다 (오래 안 봤거나 벗어났으면 다시 전체)
+  if (plan == trip_.plan) trip_.at = nearest(points, pose->point(), trip_.at, kStep);
+  if (plan != trip_.plan || gap(points[trip_.at], pose->point()) > kOff) {
+    trip_.at = nearest(points, pose->point(), 0, std::numeric_limits<double>::infinity());
+  }
+  trip_.plan = plan;
+  double remaining = gap(pose->point(), points[trip_.at]);
+  for (std::size_t i = trip_.at + 1; i < points.size(); ++i) remaining += gap(points[i - 1], points[i]);
+  trip_.length = std::max(trip_.length, remaining);
+  return Trip{trip_.length > 0.0 ? 1.0 - remaining / trip_.length : 0.0, remaining};
 }
 
 std::string NavigationModel::tally(const srf_viz::core::TopicSlot<msgs::String>& slot, const std::string& empty_as) const {
@@ -132,8 +190,8 @@ Task<Unit> NavigationModel::preview_waypoints() {
 }
 
 Task<Unit> NavigationModel::cancel() {
-  return bus_.run([actions = actions_] {
-    if (!actions->cancel()) throw std::runtime_error("이 viz 가 보낸 주행이 없습니다");
+  return bus_.run([actions = actions_, targets = bus_.robots().target_filters()] {
+    if (!actions->cancel(targets)) throw std::runtime_error("대상 로봇에 가던 목표가 없습니다");
   });
 }
 

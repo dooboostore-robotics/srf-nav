@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "core/map_catalog_model.hpp"
+#include "srf_viz/core/models/diagnostics/device_status.hpp"
 #include "srf_viz/tui/app.hpp"
 #include "srf_viz/tui/menus/action_item.hpp"
 #include "srf_viz/tui/menus/info_item.hpp"
@@ -13,7 +14,10 @@ namespace srf_nav::viz {
 namespace core = srf_viz::core;
 namespace tui = srf_viz::tui;
 
-SlamPage::SlamPage(tui::App& app, MapCatalogModel& model) : Menu("SLAM · 지도"), app_(app), model_(model) { rebuild(); }
+SlamPage::SlamPage(tui::App& app, MapCatalogModel& model, const core::DeviceStatus& loop)
+    : Menu("SLAM · 지도"), app_(app), model_(model), loop_(loop) {
+  rebuild();
+}
 
 void SlamPage::tick() {
   if (model_.maps() != shown_maps_) rebuild();
@@ -29,18 +33,26 @@ void SlamPage::rebuild() {
   shown_maps_ = model_.maps();
   if (shown_maps_.empty()) add<tui::InfoItem>("저장된 지도가 없습니다 (map_list)");
   for (std::size_t i = 0; i < shown_maps_.size(); ++i) {
-    const std::string name = shown_maps_[i];
-    add<tui::ActionItem>(i < 9 ? std::to_string(i + 1) : std::string(), name, [this, name] { open_map(name); });
+    const std::string name = shown_maps_[i].name;  // 글 = 이름 · origin/id (web · Qt 와 같다)
+    add<tui::ActionItem>(i < 9 ? std::to_string(i + 1) : std::string(), name + map_id_text(shown_maps_, name, false), [this, name] { open_map(name); });
   }
 }
 
 tui::Lines SlamPage::center_lines() {
   const auto value = [](const std::string& s) { return s.empty() ? std::string("-") : s; };
   tui::Lines lines;
-  lines.push_back({"SLAM  " + model_.slam_status(), model_.mapping() ? core::Tone::Good : core::Tone::Normal, true});
-  lines.push_back({"불러온 지도  " + value(model_.loaded_map())});
-  lines.push_back({"지도 상태  " + value(model_.map_status())});
-  lines.push_back({"충돌 감시  " + value(model_.collision_status())});
+  lines.push_back({.text = "SLAM", .bold = true, .value = model_.slam_status()});
+  if (model_.mapping()) lines.back().figure = core::Flow{};  // 끄기 전까지 끝이 없는 일
+  if (const auto loop = loop_.current()) {  // 물결 = 진단마다 새로 생긴 수
+    const auto count = [&](const char* label, const char* key, std::string note) {
+      lines.push_back({.text = label, .figure = core::Wave{core::steps(loop_.history(key))}, .value = core::DeviceStatus::value(*loop, key), .note = std::move(note)});
+    };
+    count("keyframe", "keyframes", "");
+    count("loop", "loop_closures", "찾아봄 " + core::DeviceStatus::value(*loop, "loop_attempts"));
+  }
+  lines.push_back({.text = "불러온 지도", .value = value(model_.loaded_map())});
+  lines.push_back({.text = "지도 상태", .value = value(model_.map_status())});
+  lines.push_back({.text = "충돌 감시", .value = value(model_.collision_status())});
   lines.push_back({""});
   lines.push_back({"지도 " + std::to_string(shown_maps_.size()) + "개 — 고르면 불러오기 · 지우기", core::Tone::Dim});
   return lines;

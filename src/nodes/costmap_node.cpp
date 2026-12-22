@@ -131,20 +131,11 @@ CostmapNode::CostmapNode(srf_engine::Context& context, std::string name, std::ma
           topic, [this, source](const srf_engine::msgs::PointCloud2& cloud) { on_cloud(source, cloud); }, srf_engine::QOS_SENSOR_DATA));
     }
   }
-  // 서비스 <name>/set_publish (std_srvs/SetBool): 계획·회피는 이 costmap 을 계속 쓰므로 계산은 두고 발행만 켜고 끈다.
-  // 끄면 빈 격자(0x0)를 한 번 내서 화면의 마지막 격자를 지우고 그 뒤로는 내지 않는다. 켜면 바로 현재 격자를 낸다.
-  const std::string base = this->name();  // 생성자 인자 name 과 같은 이름이라 this-> 로
-  create_service<srf_engine::msgs::SetBoolRequest, srf_engine::msgs::SetBoolResponse>(base + "/set_publish", [this, base](const srf_engine::msgs::SetBoolRequest& request) {
-    publish_enabled_.store(request.data);
-    if (request.data) {
-      publish_costmap();
-    } else {
-      srf_engine::msgs::OccupancyGrid empty;
-      empty.header = srf_engine::msgs::Header{now(), global_frame_.value()};
-      publish(base + "/costmap", std::move(empty), srf_engine::QOS_LATCHED);
-    }
-    return srf_engine::msgs::SetBoolResponse{true, request.data ? "publishing" : "not publishing"};
-  });
+  // 계획·회피는 이 costmap 을 계속 쓰므로 계산은 두고 발행만 켜고 끈다. 끄면 빈 것을 한 번 내서 화면의 마지막 격자를 지우고, 켜면 바로 현재 것을 낸다.
+  const auto redraw = [this](bool on) { if (on) publish_costmap(); };
+  switch_topic(this->name() + "/costmap", {.clear = true, .on_change = redraw});
+  if (has_layer("voxel_layer")) switch_topic(this->name() + "/costmap_voxels", {.clear = true, .on_change = redraw});
+  if (has_layer("speed_filter")) switch_topic(speed_limit_topic_.value(), {.parameter = "enable_speed_limit", .warning = "감속 구역에 들어가거나 나와도 속도 제한이 바뀌지 않는다"});
   if (has_layer("static_layer")) {
     map_subscription_ = subscribe<srf_engine::msgs::OccupancyGrid>(
         map_topic_.value(), [this](const srf_engine::msgs::OccupancyGrid& map) { on_map(map); }, srf_engine::QOS_LATCHED);
@@ -571,16 +562,17 @@ void CostmapNode::update_speed_limit(const srf_engine::msgs::MapMarkers& markers
 }
 
 void CostmapNode::publish_costmap() {
-  if (!publish_enabled_.load()) return;
   const auto current = costmap();
-  srf_engine::msgs::OccupancyGrid message;
-  if (current) {
-    message = current->to_message(srf_engine::msgs::Header{now(), global_frame_.value()});
-  } else {
-    message.header = srf_engine::msgs::Header{now(), global_frame_.value()};
+  if (publishes(name() + "/costmap")) {
+    srf_engine::msgs::OccupancyGrid message;
+    if (current) {
+      message = current->to_message(srf_engine::msgs::Header{now(), global_frame_.value()});
+    } else {
+      message.header = srf_engine::msgs::Header{now(), global_frame_.value()};
+    }
+    publish(name() + "/costmap", std::move(message), srf_engine::QOS_LATCHED);
   }
-  publish(name() + "/costmap", std::move(message), srf_engine::QOS_LATCHED);
-  if (current && current->has_voxels()) publish(name() + "/costmap_voxels", voxel_cloud(*current, global_frame_.value(), now()), srf_engine::QOS_LATCHED);
+  if (current && current->has_voxels() && publishes(name() + "/costmap_voxels")) publish(name() + "/costmap_voxels", voxel_cloud(*current, global_frame_.value(), now()), srf_engine::QOS_LATCHED);
 }
 
 }  // namespace srf_nav

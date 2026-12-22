@@ -321,8 +321,10 @@ SRF_TEST(nav2_footprint_parses_and_checks_corners) {
         0.0);
 }
 
-SRF_TEST(nav2_bt_navigator_drives_and_cancels) {
-  srf_engine::Context context;
+static void run_nav2_bt_navigator_drives_and_cancels(std::vector<srf_engine::Remapping> remappings = {}) {
+  srf_engine::Context::Options options;
+  options.remappings = std::move(remappings);
+  srf_engine::Context context(options);
   srf_nav::CostmapNode global(
       context, "global_costmap",
       {{"plugins", std::vector<std::string>{"static_layer", "inflation_layer"}},
@@ -466,4 +468,14 @@ SRF_TEST(nav2_bt_navigator_drives_and_cancels) {
   CHECK(last->cancel());
   CHECK(wait_until([&] { return last->status() != srf_engine::GoalStatus::Accepted; }, 2.0));
   CHECK(wait_until([&] { return std::abs(linear.load()) < 1e-9; }, 2.0));
+}
+
+SRF_TEST(nav2_bt_navigator_drives_and_cancels) { run_nav2_bt_navigator_drives_and_cancels(); }
+// 노드의 액션 이름을 바꿔도 서버 · 클라이언트가 같이 바뀌어 그대로 돈다 (Context::Options::remappings)
+SRF_TEST(nav2_bt_navigator_drives_and_cancels_remapped) {
+  run_nav2_bt_navigator_drives_and_cancels({{srf_nav::COMPUTE_PATH_TO_POSE_ACTION, "robot1/plan"},
+       {srf_nav::FOLLOW_PATH_ACTION, "robot1/follow"},
+       {srf_nav::SPIN_ACTION, "robot1/spin"},
+       {srf_nav::BACKUP_ACTION, "robot1/backup"},
+       {srf_nav::WAIT_ACTION, "robot1/wait"}});
 }

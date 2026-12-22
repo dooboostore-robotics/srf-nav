@@ -39,12 +39,6 @@ using PathClient = srf_engine::ActionClient<ComputePathToPoseGoal,
 using PathThroughClient = srf_engine::ActionClient<ComputePathThroughPosesGoal,
                                        ComputePathThroughPosesFeedback,
                                        ComputePathThroughPosesResult>;
-using NavHandle = srf_engine::ClientGoalHandle<NavigateToPoseGoal,
-                                   NavigateToPoseFeedback,
-                                   NavigateToPoseResult>;
-using ThroughHandle = srf_engine::ClientGoalHandle<NavigateThroughPosesGoal,
-                                       NavigateThroughPosesFeedback,
-                                       NavigateThroughPosesResult>;
 
 struct NavState {
   explicit NavState(srf_engine::Context& context)
@@ -59,9 +53,6 @@ struct NavState {
   std::shared_ptr<ThroughClient> through;
   std::shared_ptr<PathClient> path;
   std::shared_ptr<PathThroughClient> path_through;
-  std::shared_ptr<NavHandle> nav_handle;
-  std::shared_ptr<ThroughHandle> through_handle;
-  std::mutex mutex;
 };
 
 srf_engine::msgs::PoseStamped pose_from_json(const srf_engine::Json& point, double stamp, const std::string& frame) {
@@ -89,19 +80,10 @@ void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
   rpc.add("nav/navigate_to_pose", [nav, &context](const srf_engine::Json& params, const WebRpc::Notify&) {
     const std::string frame = params["frame"].as_string("map");
     const auto pose = pose_from_json(params, context.now(), frame);
-    std::lock_guard<std::mutex> lock(nav->mutex);
-    if (nav->through_handle) {
-      (void)nav->through_handle->cancel();
-      nav->through_handle.reset();
-    }
-    nav->nav_handle = nav->navigate->send_goal(NavigateToPoseGoal{pose, ""});
+    const auto goal = nav->navigate->send_goal(NavigateToPoseGoal{pose, ""});  // 가던 목표 (경유점 포함) 는 bt_navigator 가 새것으로 바꾼다
     srf_engine::Json result = srf_engine::Json::object();
-    result["accepted"] = nav->nav_handle->accepted();
-    if (result["accepted"].as_bool()) {
-      result["goal_id"] = nav->nav_handle->goal_id();
-    } else {
-      nav->nav_handle.reset();
-    }
+    result["accepted"] = goal->accepted();
+    if (goal->accepted()) result["goal_id"] = goal->goal_id();
     return result;
   });
 
@@ -126,19 +108,9 @@ void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
       result["error"] = "poses가 비어 있다";
       return result;
     }
-    std::lock_guard<std::mutex> lock(nav->mutex);
-    if (nav->nav_handle) {
-      (void)nav->nav_handle->cancel();
-      nav->nav_handle.reset();
-    }
-    nav->through_handle =
-        nav->through->send_goal(NavigateThroughPosesGoal{poses, ""});
-    result["accepted"] = nav->through_handle->accepted();
-    if (result["accepted"].as_bool()) {
-      result["goal_id"] = nav->through_handle->goal_id();
-    } else {
-      nav->through_handle.reset();
-    }
+    const auto goal = nav->through->send_goal(NavigateThroughPosesGoal{poses, ""});
+    result["accepted"] = goal->accepted();
+    if (goal->accepted()) result["goal_id"] = goal->goal_id();
     return result;
   });
 
@@ -158,17 +130,10 @@ void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
     return result;
   });
 
+  // 요청의 app (대상 로봇) 의 이동 목표를 모두 — 누가 보냈든 정지 버튼이면 선다
   rpc.add("nav/cancel", [nav](const srf_engine::Json&, const WebRpc::Notify&) {
-    std::lock_guard<std::mutex> lock(nav->mutex);
-    bool canceled = false;
-    if (nav->nav_handle) {
-      canceled = nav->nav_handle->cancel() || canceled;
-      nav->nav_handle.reset();
-    }
-    if (nav->through_handle) {
-      canceled = nav->through_handle->cancel() || canceled;
-      nav->through_handle.reset();
-    }
+    const bool single = nav->navigate->cancel_all_goals();
+    const bool canceled = nav->through->cancel_all_goals() || single;
     srf_engine::Json result = srf_engine::Json::object();
     result["ok"] = true;
     result["canceled"] = canceled;
@@ -215,14 +180,21 @@ void add_map_rpc(WebRpc& rpc, srf_engine::Context& context) {
     });
   }
 
-  // 다른 로봇의 지도를 보는 로봇 (이 요청의 app) 으로 복사한다: {from: "이름(id)" 꼬리표, name, as}. 원본 로봇에서 파일을 조각으로 읽어 이쪽에 쓴다.
+  // planner_server · controller_server 의 플러그인 목록 ({node}): 그 노드의 list_plugins 서비스 JSON 그대로
+  rpc.add("nav/list_plugins", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
+    const auto response = context.services().call<srf_engine::msgs::String, srf_engine::msgs::String>(
+        params["node"].as_string() + "/list_plugins", srf_engine::msgs::String{});
+    return srf_engine::Json::parse(response.data).value_or(srf_engine::Json::object());
+  });
+
+  // 다른 로봇의 지도를 보는 로봇 (이 요청의 app) 으로 복사한다: {from: "이름#id" 꼬리표, name, as}. 원본 로봇에서 파일을 조각으로 읽어 이쪽에 쓴다.
   //   로봇끼리는 직접 이어져 있지 않다 — 이 PC 가 중개한다. 지도 = map.yaml · map.pgm (꼭) + markers.yaml · surface.ply · slam_state.bin (있으면)
   rpc.add("map/copy", [&context](const srf_engine::Json& params, const WebRpc::Notify&) -> srf_engine::Json {
     using Text = srf_engine::msgs::String;
     srf_engine::Json result = srf_engine::Json::object();
     const std::string name = params["name"].as_string();
     const std::string as = params["as"].as_string();
-    const auto source = srf_viz::web::app_filter_from_tag(params["from"].as_string());
+    const auto source = srf_engine::net::parse_app(params["from"].as_string());
     const auto call = [&context](const char* service, const srf_engine::Json& request) {
       const auto reply = context.services().call<Text, Text>(service, Text{request.dump()});
       return srf_engine::Json::parse(reply.data).value_or(srf_engine::Json::object());
@@ -310,7 +282,6 @@ void add_map_topics(srf_viz::web::VizWebHost& host) {
   host.add_topic({"map", Kind::Grid, srf_engine::QOS_LATCHED});
   host.add_topic({"map_list", Kind::String, srf_engine::QOS_LATCHED});
   host.add_topic({"map_name", Kind::String, srf_engine::QOS_LATCHED});
-  host.add_topic({"map_ids", Kind::String, srf_engine::QOS_LATCHED});  // {지도 이름: id} — 같은 id = 같은 지도
   host.add_topic({"map_status", Kind::String, srf_engine::QOS_LATCHED});
   host.add_topic({"slam_status", Kind::String, srf_engine::QOS_LATCHED});
   host.add_topic({"collision_status", Kind::String, srf_engine::QOS_LATCHED});

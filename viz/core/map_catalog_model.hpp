@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "core/nav_text.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_viz/core/task.hpp"
 #include "srf_viz/core/topic_slot.hpp"
@@ -24,7 +25,7 @@ class MapCatalogModel {
   [[nodiscard]] std::string loaded_map() const;
   [[nodiscard]] std::string map_status() const;
   [[nodiscard]] std::string collision_status() const;
-  [[nodiscard]] std::vector<std::string> maps() const;  // map_list 한 줄 = 지도 하나
+  [[nodiscard]] std::vector<MapEntry> maps() const;  // map_list (JSON 배열) 의 지도들, 이름순
 
   // 실패 (거절 · 서비스 없음) 는 Task 의 오류로
   srf_viz::core::Task<srf_viz::core::Unit> set_mapping(bool on);

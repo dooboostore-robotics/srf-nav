@@ -10,6 +10,7 @@
 
 #include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
+#include "srf_nav/nodes/list_plugins.hpp"
 
 namespace srf_nav {
 
@@ -29,6 +30,7 @@ PlannerServerNode::PlannerServerNode(srf_engine::Context& context, CostmapNode& 
       plan_3d_(declare_parameter<bool>("plan_3d", true)),
       keep_altitude_(declare_parameter<bool>("keep_altitude", false)),
       buffer_() {
+  switch_topic(plan_topic_.value(), {.parameter = "enable_plan", .clear = true});  // 그리는 것이다: 주행은 액션의 답으로 경로를 받는다
   register_codecs();  // so remote peers can send these goals / calls
   listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
   for (const auto& id : planner_plugins_.value()) {
@@ -42,6 +44,9 @@ PlannerServerNode::PlannerServerNode(srf_engine::Context& context, CostmapNode& 
     planner->configure(*this, id);
     planners_[id] = std::move(planner);
   }
+  create_service<srf_engine::msgs::String, srf_engine::msgs::String>(this->name() + "/list_plugins", [this](const srf_engine::msgs::String&) {
+    return srf_engine::msgs::String{plugins_json(planners_, registry_)};
+  });
   action_ = std::make_unique<srf_engine::ActionServer<srf_nav::ComputePathToPoseGoal,
                                           srf_nav::ComputePathToPoseFeedback,
                                           srf_nav::ComputePathToPoseResult>>(

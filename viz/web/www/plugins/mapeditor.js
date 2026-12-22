@@ -264,7 +264,9 @@ export function init(host) {
   host.onTopic('map_list', (message) => {
     const keep = select.value;
     select.replaceChildren();
-    for (const name of String(message.data || '').split('\n').filter(Boolean)) {
+    let maps = [];  // map_list = [{name, origin, id}, ...]
+    try { maps = JSON.parse(String(message.data || '[]')); } catch { /* 깨진 JSON */ }
+    for (const { name } of Array.isArray(maps) ? maps : []) {
       const option = element('option', '', name);
       option.value = name;
       select.append(option);

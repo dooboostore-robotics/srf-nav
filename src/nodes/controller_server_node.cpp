@@ -9,6 +9,7 @@
 
 #include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
+#include "srf_nav/nodes/list_plugins.hpp"
 
 namespace srf_nav {
 
@@ -94,6 +95,9 @@ ControllerServerNode::ControllerServerNode(srf_engine::Context& context, Costmap
     controllers_[id] = std::move(controller);
     logger().info("controller %s: %s", id.c_str(), kind.c_str());
   }
+  create_service<srf_engine::msgs::String, srf_engine::msgs::String>(this->name() + "/list_plugins", [this](const srf_engine::msgs::String&) {
+    return srf_engine::msgs::String{plugins_json(controllers_, registry_)};
+  });
   odom_subscription_ = subscribe<srf_engine::msgs::Odometry>(
       odom_topic_.value(), [this](const srf_engine::msgs::Odometry& odom) { on_odom(odom); }, srf_engine::QOS_SENSOR_DATA);
   // Nav2처럼 speed_filter가 내는 속도 제한을 따른다 (지도 마커의 "speed" 구역).
@@ -104,6 +108,8 @@ ControllerServerNode::ControllerServerNode(srf_engine::Context& context, Costmap
         speed_limit_percentage_.store(limit.percentage);
       },
       srf_engine::QOS_LATCHED);
+  switch_topic(cmd_vel_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "로봇이 경로를 따라가지 않는다 (목표는 살아 있다 — 켜면 다시 간다)"});
+  switch_topic(local_plan_topic_.value(), {.parameter = "enable_local_plan"});
   tick_timer_ = create_timer(1.0 / controller_frequency_.value(), [this] { on_tick(); });
   action_ = std::make_unique<srf_engine::ActionServer<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback,
                                           srf_nav::FollowPathResult>>(
@@ -140,7 +146,7 @@ void ControllerServerNode::on_odom(const srf_engine::msgs::Odometry& odom) {
 
 void ControllerServerNode::stop() {
   last_command_ = Velocity{};
-  publish(cmd_vel_topic_.value(), srf_engine::msgs::Twist{}, srf_engine::QOS_COMMAND);
+  publish(cmd_vel_topic_.value(), srf_engine::msgs::Twist{}, srf_engine::QOS_CMD_VEL);
 }
 
 srf_nav::FollowPathResult ControllerServerNode::fail(int code, const std::string& message) {
@@ -403,9 +409,9 @@ void ControllerServerNode::publish_command(
   twist.linear.y = lateral;
   twist.linear.z = command.linear_z;
   twist.angular.z = angular;
-  publish(cmd_vel_topic_.value(), std::move(twist), srf_engine::QOS_COMMAND);
+  publish(cmd_vel_topic_.value(), std::move(twist), srf_engine::QOS_CMD_VEL);
   const double stamp = now();
-  if (tick % 2 == 0) {
+  if (tick % 2 == 0 && publishes(local_plan_topic_.value())) {
     srf_engine::msgs::Path path;
     path.header = srf_engine::msgs::Header{stamp, frame};
     path.poses.reserve(local_plan.size());

@@ -5,6 +5,9 @@
 #include "srf_viz/core/map/center_snap.hpp"
 #include "srf_viz/tui/menus/menu.hpp"
 
+namespace srf_viz::core {
+class Frames;
+}
 namespace srf_viz::tui {
 class App;
 }
@@ -12,6 +15,9 @@ class App;
 namespace srf_nav::viz {
 
 class NavigationModel;
+
+// 상태 줄 "목표  ━━━●▸───○  3.2 m" (가는 중이 아니면 상태 글만) — 주행 탭과 개요가 같이 쓴다
+[[nodiscard]] srf_viz::tui::Line goal_line(NavigationModel& model, const srf_viz::core::Frames& frames);
 
 class NavigationPage final : public srf_viz::tui::Menu {
  public:

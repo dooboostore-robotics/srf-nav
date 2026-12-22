@@ -1,6 +1,5 @@
 #include "core/map_catalog_model.hpp"
 
-#include <sstream>
 #include <stdexcept>
 #include <utility>
 
@@ -52,14 +51,7 @@ std::string MapCatalogModel::loaded_map() const { return text_of(map_name_); }
 std::string MapCatalogModel::map_status() const { return text_of(map_status_); }
 std::string MapCatalogModel::collision_status() const { return text_of(collision_); }
 
-std::vector<std::string> MapCatalogModel::maps() const {
-  std::vector<std::string> out;
-  std::istringstream in(text_of(map_list_));
-  for (std::string line; std::getline(in, line);) {
-    if (!line.empty()) out.push_back(line);
-  }
-  return out;
-}
+std::vector<MapEntry> MapCatalogModel::maps() const { return map_entries(text_of(map_list_)); }
 
 Task<Unit> MapCatalogModel::set_mapping(bool on) {
   const std::string target = on ? "mapping" : "idle";

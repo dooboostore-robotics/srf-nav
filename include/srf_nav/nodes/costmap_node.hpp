@@ -102,7 +102,6 @@ class CostmapNode final : public srf_engine::Node {
   srf_tf::Buffer buffer_;
   std::unique_ptr<srf_tf::TransformListener> listener_;
   mutable std::mutex mutex_;
-  std::atomic<bool> publish_enabled_{true};  // <name>/set_publish 서비스로 켜고 끈다. 계산은 계속하고 발행만 멈춘다
   std::optional<srf_engine::msgs::OccupancyGrid> map_;
   std::shared_ptr<Costmap> costmap_;
   std::set<std::pair<int, int>> obstacles_;

@@ -41,7 +41,7 @@ export function init(host) {
   body.append(mapRow);
   // map 목록 = 지금 고른 로봇 것만. 다른 로봇의 지도는 아래 "import" 로 이 로봇에 한 벌 복사해 온다
   const mapLists = new Map();  // 로봇 꼬리표 → 지도 이름들 (그 로봇의 map_list) — import 팝업이 쓴다
-  // 로봇 꼬리표 → {지도 이름: {origin, id}} (map_ids). origin = 처음 만들 때 정해 안 바뀐다 (같은 계보), id = 고칠 때마다 새로
+  // 로봇 꼬리표 → {지도 이름: {origin, id}} (같은 map_list 에서). origin = 처음 만들 때 정해 안 바뀐다 (같은 계보), id = 고칠 때마다 새로
   //   origin · id 가 같으면 같은 내용의 지도, origin 만 같으면 같은 지도에서 갈라진 것
   const mapIds = new Map();
   const idsOf = (origin, name) => (mapIds.get(origin) ?? mapIds.get(''))?.[name];
@@ -49,11 +49,7 @@ export function init(host) {
   const idLong = (origin, name) => { const ids = idsOf(origin, name); return ids?.id ? ` · origin ${(ids.origin || '').slice(0, 6)} · id ${ids.id.slice(0, 6)}` : ''; };
   const manyRobots = () => (host.robots?.() ?? []).length > 1;
   const focusTag = () => host.focusRobot?.() || '';
-  const robotTag = (origin) => {
-    const label = host.robotLabel?.(origin) || origin;
-    const id = (/\(([0-9a-f]{16})\)$/.exec(origin) || [])[1]?.slice(0, 6);
-    return id && !label.includes(id) ? `${label}(${id})` : label;
-  };
+  const robotTag = (origin) => host.robotLabel?.(origin) || origin;
   function renderMapList() {
     const current = mapSelect.value;
     mapSelect.replaceChildren(new Option('(select map)', ''));
@@ -255,14 +251,14 @@ export function init(host) {
       }
     }
   });
-  host.onTopic('map_ids', (message, origin) => {
-    try { mapIds.set(origin || '', JSON.parse(String(message.data || '{}'))); } catch { return; }
+  host.onTopic('map_list', (message, origin) => {  // 모든 로봇의 목록 (한 대면 그 로봇 것): [{name, origin, id}, ...]
+    let maps;
+    try { maps = JSON.parse(String(message.data || '[]')); } catch { return; }
+    if (!Array.isArray(maps)) return;
+    mapLists.set(origin || '', maps.map((map) => map.name).filter(Boolean));
+    mapIds.set(origin || '', Object.fromEntries(maps.map((map) => [map.name, { origin: map.origin, id: map.id }])));
     renderMapList();
     if (loadedMap) setLevel(loadedName, loadedMap + idLong(focusTag(), loadedMap), 'ok');
-  }, { allOrigins: true });
-  host.onTopic('map_list', (message, origin) => {  // 모든 로봇의 목록 (한 대면 그 로봇 것)
-    mapLists.set(origin || '', String(message.data || '').split('\n').filter(Boolean));
-    renderMapList();
   }, { allOrigins: true });
   setInterval(() => { renderMapList(); syncImport(); }, 2000);  // 로봇이 붙고 떨어지거나 보는 로봇이 바뀌면 다시
   host.onTopic('collision_status', (message) => {

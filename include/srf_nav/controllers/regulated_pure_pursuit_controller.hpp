@@ -15,6 +15,7 @@ class RegulatedPurePursuitController final : public NavControllerPlugin {
                                      const std::vector<Pose2>& path, const Costmap& costmap,
                                      double dt) override;
   [[nodiscard]] std::string type() const override { return "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"; }
+  [[nodiscard]] std::string description() const override { return "Regulated Pure Pursuit — 경로 앞 점 추종 (곡률·장애물 감속, 큰 각도는 제자리 회전)"; }
 
   [[nodiscard]] const std::vector<Pose2>& carrot() const { return carrot_; }
 

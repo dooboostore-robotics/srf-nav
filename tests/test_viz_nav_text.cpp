@@ -28,18 +28,21 @@ SRF_TEST(viz_nav_text_suggest_copy_name) {
   CHECK(suggest_copy_name("", {""}).empty());
 }
 
-SRF_TEST(viz_nav_text_map_id_text) {
-  const std::string ids = R"({"office":{"origin":"abcdef123456","id":"0123456789"},"bare":{"origin":"x"}})";
-  CHECK(map_id_text(ids, "office", false) == " · abcdef/012345");
-  CHECK(map_id_text(ids, "office", true) == " · origin abcdef · id 012345");
-  CHECK(map_id_text(ids, "bare", false).empty());
-  CHECK(map_id_text(ids, "none", false).empty());
-  CHECK(map_id_text("not json", "office", false).empty());
+SRF_TEST(viz_nav_text_map_entries_and_id_text) {
+  const auto maps = map_entries(R"([{"name":"bare","origin":"","id":""},{"name":"office","origin":"abcdef123456","id":"0123456789"}])");
+  CHECK((maps == std::vector<MapEntry>{{"bare", "", ""}, {"office", "abcdef123456", "0123456789"}}));
+  CHECK(map_id_text(maps, "office", false) == " · abcdef/012345");
+  CHECK(map_id_text(maps, "office", true) == " · origin abcdef · id 012345");
+  CHECK(map_id_text(maps, "bare", false).empty());
+  CHECK(map_id_text(maps, "none", false).empty());
+  CHECK(map_entries("not json").empty());
+  CHECK(map_entries("office\nlab").empty());  // 옛 줄 형식은 읽지 않는다
 }
 
-SRF_TEST(viz_nav_text_split_lines_and_algorithm) {
-  CHECK((split_lines("a\n\nb\n") == std::vector<std::string>{"a", "b"}));
-  CHECK(algorithm_text("nav2_navfn_planner::NavfnPlanner") == "NavFn — 격자 Dijkstra (최단 경로)");
-  CHECK(algorithm_text("my::Custom") == "Custom");
-  CHECK(algorithm_text("") == "-");
+SRF_TEST(viz_nav_text_plugins_text) {
+  const std::string json = R"({"loaded":[{"id":"A","type":"x::P","description":"설명 a"},{"id":"B","type":"x::Q","description":"설명 b"}],"available":[{"type":"x::P"},{"type":"Q"}]})";
+  CHECK(plugins_text(json, true) == "A (설명 a) — 목록: A, B · 쓸 수 있는: P, Q");
+  CHECK(plugins_text(json, false) == "A: 설명 a, B: 설명 b · 쓸 수 있는: P, Q");
+  CHECK(plugins_text("not json", true) == "-");
+  CHECK(plugins_text(R"({"loaded":[]})", false) == "-");
 }

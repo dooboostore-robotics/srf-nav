@@ -14,6 +14,7 @@
 
 namespace srf_viz::core {
 class Bus;
+class Frames;
 class Store;
 }  // namespace srf_viz::core
 
@@ -36,6 +37,13 @@ class NavigationModel {
   [[nodiscard]] std::string goal_text() const;
   // 보는 로봇 (모두 보기면 slam_status 를 낸 로봇 전부) 이 위치를 아나
   [[nodiscard]] bool all_localized() const;
+
+  // 목표로 가는 길 (goal_status 가 가는 중이거나 닿았을 때만 — 모르는 상태면 없음). 경로 (plan) 를 아직 모르면 ratio · remaining 은 NaN
+  struct Trip {
+    double ratio;      // 온 만큼 0..1
+    double remaining;  // 남은 경로 길이 [m]
+  };
+  [[nodiscard]] std::optional<Trip> trip(const srf_viz::core::Frames& frames);
 
   // 화면 스레드에서 바로 보낸다. 안 보냈으면 그 이유
   std::optional<std::string> set_initial_pose(srf_viz::core::Pose2 pose);
@@ -60,6 +68,15 @@ class NavigationModel {
   srf_viz::core::Bus& bus_;
   srf_viz::core::TopicSlot<srf_engine::msgs::String>& slam_;
   srf_viz::core::TopicSlot<srf_engine::msgs::String>& goal_;
+  srf_viz::core::TopicSlot<srf_engine::msgs::Path>& plan_;
+  // 지금 가는 길 (trip 이 잰다). length = 이번 목표로 가며 본 가장 긴 남은 거리, at = 경로에서 로봇이 있는 점
+  struct {
+    std::string robot;
+    srf_viz::core::Point2 goal;
+    double length = 0.0;
+    std::shared_ptr<const srf_engine::msgs::Path> plan;
+    std::size_t at = 0;
+  } trip_;
   std::shared_ptr<srf_viz::core::TopicSlot<srf_engine::msgs::Path>> preview_path_;  // 작업 스레드 일도 붙잡는다
   std::vector<srf_viz::core::Pose2> waypoints_;
   std::shared_ptr<NavActions> actions_;  // 작업 스레드 일이 붙잡는다 (모델이 먼저 사라져도 안전)

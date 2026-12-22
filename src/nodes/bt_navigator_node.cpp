@@ -30,6 +30,8 @@ std::string status_name(srf_engine::GoalStatus status) {
       return "aborted";
     case srf_engine::GoalStatus::Rejected:
       return "rejected";
+    case srf_engine::GoalStatus::Unknown:
+      return "unknown";
   }
   return "unknown";
 }
@@ -46,13 +48,15 @@ BtNavigatorNode::BtNavigatorNode(srf_engine::Context& context, std::string name,
       global_frame_(declare_parameter<std::string>("global_frame", "map")),
       robot_base_frame_(declare_parameter<std::string>("robot_base_frame", "base_footprint")),
       status_topic_(declare_parameter<std::string>("status_topic", "goal_status")) {
+  switch_topic(status_topic_.value(), {.parameter = "enable_goal_status"});
+  switch_topic("plan", {.clear = true});
   register_codecs();  // so remote peers can send these goals / calls
   listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
-  planner_ = std::make_unique<PlannerClient>(context, srf_nav::COMPUTE_PATH_TO_POSE_ACTION);
-  controller_ = std::make_unique<ControllerClient>(context, srf_nav::FOLLOW_PATH_ACTION);
-  spin_ = std::make_unique<SpinClient>(context, srf_nav::SPIN_ACTION);
-  backup_ = std::make_unique<BackUpClient>(context, srf_nav::BACKUP_ACTION);
-  wait_ = std::make_unique<WaitClient>(context, srf_nav::WAIT_ACTION);
+  planner_ = std::make_unique<PlannerClient>(*this, srf_nav::COMPUTE_PATH_TO_POSE_ACTION);
+  controller_ = std::make_unique<ControllerClient>(*this, srf_nav::FOLLOW_PATH_ACTION);
+  spin_ = std::make_unique<SpinClient>(*this, srf_nav::SPIN_ACTION);
+  backup_ = std::make_unique<BackUpClient>(*this, srf_nav::BACKUP_ACTION);
+  wait_ = std::make_unique<WaitClient>(*this, srf_nav::WAIT_ACTION);
   action_ = std::make_unique<srf_engine::ActionServer<srf_nav::NavigateToPoseGoal,
                                           srf_nav::NavigateToPoseFeedback,
                                           srf_nav::NavigateToPoseResult>>(

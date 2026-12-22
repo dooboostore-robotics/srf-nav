@@ -22,6 +22,7 @@ BehaviorServerNode::BehaviorServerNode(srf_engine::Context& context, std::string
       max_lin_(declare_parameter<double>("max_lin", 0.1, [](double value) { return value > 0.0; })),
       simulate_ahead_time_(declare_parameter<double>("simulate_ahead_time", 2.0,
                                                      [](double value) { return value >= 0.0; })) {
+  switch_topic(cmd_vel_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "막혔을 때 돌기 · 물러나기가 로봇을 움직이지 않는다"});
   odom_subscription_ = subscribe<srf_engine::msgs::Odometry>(
       odom_topic_.value(), [this](const srf_engine::msgs::Odometry& odom) { on_odom(odom); }, srf_engine::QOS_SENSOR_DATA);
   spin_action_ = std::make_unique<

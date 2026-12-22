@@ -20,6 +20,7 @@ class RotationShimController final : public NavControllerPlugin {
   [[nodiscard]] std::string type() const override {
     return "nav2_rotation_shim_controller::RotationShimController";
   }
+  [[nodiscard]] std::string description() const override { return "Rotation Shim — 먼저 제자리 회전 후 다른 제어기"; }
 
  private:
   struct Sample {

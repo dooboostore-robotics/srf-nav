@@ -36,7 +36,7 @@ All names are global (no node-name prefix; one nav2 stack per `Context`).
 | `local_plan` | topic | controller_server | `nav_msgs/Path` |
 | `<costmap_name>/costmap` | topic (latched) | CostmapNode | `nav_msgs/OccupancyGrid` |
 | `<costmap_name>/costmap_voxels` | topic (latched) | CostmapNode (`voxel_layer`) | `sensor_msgs/PointCloud2` |
-| `<costmap_name>/set_publish` | service | CostmapNode | `std_srvs/SetBool` |
+| `<node>/set_parameters` `enable_<topic>` | parameter | every node | bool: publish that topic (`enable_cmd_vel`, `enable_costmap`, `enable_plan`, …) |
 | `speed_limit` | topic (latched) | CostmapNode (`speed_filter`) → controller_server | `nav2_msgs/SpeedLimit` |
 | `goal_status` | topic (latched) | bt_navigator | `std_msgs/String` |
 | `goal_pose` · `goal_poses` → `cmd_vel_nav` | topics | navigator | `geometry_msgs/PoseStamped` · `nav_msgs/Path` → `geometry_msgs/Twist` |
@@ -68,7 +68,7 @@ Copy the blocks in order. Each one was run as written on macOS and on clean Ubun
 
 ### 1. Prerequisites
 
-CMake 3.25 or newer, a C++20 compiler, git and zlib (for srf-engine) — nothing else.
+CMake 3.25 or newer, a C++20 compiler, git, zlib and zstd (for srf-engine) — nothing else.
 
 CMake also pulls in [srf-tf](https://github.com/dooboostore-robotics/srf-tf) and [srf-map](https://github.com/dooboostore-robotics/srf-map) the same way (sibling checkout, else downloaded; `SRF_TF_DIR`, `SRF_MAP_DIR`).
 
@@ -76,13 +76,13 @@ CMake also pulls in [srf-tf](https://github.com/dooboostore-robotics/srf-tf) and
 
 ```bash
 xcode-select --install
-brew install cmake
+brew install cmake zstd
 ```
 
 **Ubuntu 24.04 / 26.04**:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev
 ```
 
 Tested with Apple Clang 21 (Xcode 27) + CMake 3.28 on macOS, GCC 13 + CMake 3.28 (Ubuntu 24.04) and GCC 15 + CMake 4.2 (Ubuntu 26.04).
@@ -198,7 +198,7 @@ In the web viewer `navigation` also draws the global / local costmap, plan, loca
 
 The web plugins are `srf_viz::web::VizWebPlugin`s: `configure()` adds this repo's `viz/web/www` (`plugins/slam.js`, `navigation.js`, `mapeditor.js`) to the gateway's static folders and attaches the gateway RPCs their panels call — `nav/navigate_to_pose`, `nav/compute_path_to_pose`, `nav/navigate_through_poses`, `nav/compute_path_through_poses`, `nav/cancel` (navigation) and `map/load`, `map/save`, `map/delete`, `map/unload`, `map/slam_mode`, `map/image`, `map/image_put` (slam, mapeditor). The names and parameters are the ones srf-viz's core used to serve, so the core viewer's click-to-go and cancel (`www/app.js`) keep working once `navigation` is registered.
 
-The **SLAM / Map** panel lists the maps of the robot it is pointed at (`name · origin/id`, with the id of the loaded map) and has a **copy from another robot** button: a popup picks another robot and one of its maps, a name to save it under (the original name by default, `-2`… if it exists), and then **copy and use** (copy, then `map/load` → localization) or **copy only**. The gateway RPC `map/copy` {from: robot tag, name, as} does the copy through `get_map_file` / `put_map_file` ([srf-map](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_catalog.md#map-ids-mapid)); the plugin also relays `map_ids`.
+The **SLAM / Map** panel lists the maps of the robot it is pointed at (`name · origin/id`, with the id of the loaded map) and has a **copy from another robot** button: a popup picks another robot and one of its maps, a name to save it under (the original name by default, `-2`… if it exists), and then **copy and use** (copy, then `map/load` → localization) or **copy only**. The gateway RPC `map/copy` {from: robot tag, name, as} does the copy through `get_map_file` / `put_map_file` ([srf-map](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_catalog.md#map-ids-mapid)). Each robot's `map_list` carries every map with its origin and id (`[{name, origin, id}]`).
 
 ![SLAM / Map panel: copy a map from another robot](docs/images/slam-map-copy.png)
 

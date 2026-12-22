@@ -326,19 +326,13 @@ void SlamPlugin::initialize(VizHost& host) {
   map_label_->setWordWrap(true);
   grid->addWidget(map_label_, 6, 0, 1, 4);
   // web 과 같다: 올라온 지도 이름 + origin/id (처음 만든 지도 / 고칠 때마다 새로 — 같으면 같은 내용의 지도).
-  // map_list · map_ids 는 모든 로봇 것을 로봇 이름별로 (복사 창), 이름 · 화면 목록의 id 는 보는 로봇 것
+  // map_list ([{name, origin, id}]) 는 모든 로봇 것을 로봇 이름별로 (복사 창), 이름 · 화면 목록은 보는 로봇 것
   auto* model = &host.model();
   name_subscription_ = model->node().subscribe<srf_engine::msgs::String>(
       "map_name", [this, model](const srf_engine::msgs::String& message) {
         if (!model->from_focus()) return;
         std::lock_guard<std::mutex> lock(loaded_mutex_);
         loaded_name_ = message.data;
-      }, srf_engine::QOS_LATCHED);
-  ids_subscription_ = model->node().subscribe<srf_engine::msgs::String>(
-      "map_ids", [this, model](const srf_engine::msgs::String& message) {
-        std::lock_guard<std::mutex> lock(loaded_mutex_);
-        ids_by_robot_[srf_engine::net::message_origin().name] = message.data;
-        if (model->from_focus()) loaded_ids_ = message.data;
       }, srf_engine::QOS_LATCHED);
   list_subscription_ = model->node().subscribe<srf_engine::msgs::String>(
       "map_list", [this](const srf_engine::msgs::String& message) {
@@ -363,7 +357,6 @@ void SlamPlugin::shutdown() {
   }
   active_ = false;
   name_subscription_.cancel();
-  ids_subscription_.cancel();
   list_subscription_.cancel();
   if (timer_ != nullptr) {
     timer_->stop();
@@ -410,18 +403,18 @@ void SlamPlugin::refresh() {
   mode_label_->setText(QString("SLAM: %1").arg(QString::fromStdString(mode)));
   slam_button_->setText(mode == "mapping" ? "stop SLAM" : "start SLAM");
 
-  std::string name, ids;
+  std::string name;
   {
     std::lock_guard<std::mutex> lock(loaded_mutex_);
     name = loaded_name_;
-    ids = loaded_ids_;
   }
   // web 과 같다: 목록 줄 = 이름 · origin/id (값은 이름)
   const auto list = host_->model().map_list();
+  const auto maps = map_entries(list ? list->data : std::string());
   QStringList items{"(select map)"}, names{""};
-  for (const auto& line : split_lines(list ? list->data : std::string())) {
-    items << QString::fromStdString(line + map_id_text(ids, line, false));
-    names << QString::fromStdString(line);
+  for (const auto& map : maps) {
+    items << QString::fromStdString(map.name + map_id_text(maps, map.name, false));
+    names << QString::fromStdString(map.name);
   }
   bool same = map_combo_->count() == items.size();
   for (int index = 0; same && index < items.size(); ++index) {
@@ -439,7 +432,7 @@ void SlamPlugin::refresh() {
   }
   copy_button_->setVisible(host_->model().robot_rows().size() > 1);  // 중계로 붙은 로봇도 원본이 될 수 있다
 
-  loaded_label_->setText("loaded map: " + (name.empty() ? QString("(없음)") : QString::fromStdString(name + map_id_text(ids, name, true))));
+  loaded_label_->setText("loaded map: " + (name.empty() ? QString("(없음)") : QString::fromStdString(name + map_id_text(maps, name, true))));
   QString status = QString::fromStdString(map_status_text().empty() ? "-" : map_status_text());
   if (const auto map_status = host_->model().map_status()) {
     const std::string text = map_status->data;
@@ -501,13 +494,13 @@ void SlamPlugin::open_copy_dialog() {
     status_label_->setText("가져올 다른 로봇이 없다");
     return;
   }
-  std::map<std::string, std::string> lists, ids;
+  std::map<std::string, std::string> lists;
   {
     std::lock_guard<std::mutex> lock(loaded_mutex_);
     lists = lists_by_robot_;
-    ids = ids_by_robot_;
   }
-  const auto mine = split_lines(lists[here]);
+  std::vector<std::string> mine;
+  for (const auto& map : map_entries(lists[here])) mine.push_back(map.name);
 
   auto* dialog = new QDialog(dock_);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -530,11 +523,10 @@ void SlamPlugin::open_copy_dialog() {
   };
   const auto fill = [=] {
     const std::string robot = robot_pick->currentText().toStdString();
-    const auto found_ids = ids.find(robot);
+    const auto maps = map_entries(lists.count(robot) ? lists.at(robot) : std::string());
     map_pick->clear();
-    for (const auto& map : split_lines(lists.count(robot) ? lists.at(robot) : std::string())) {
-      map_pick->addItem(QString::fromStdString(map + map_id_text(found_ids == ids.end() ? "" : found_ids->second, map, false)),
-                        QString::fromStdString(map));
+    for (const auto& map : maps) {
+      map_pick->addItem(QString::fromStdString(map.name + map_id_text(maps, map.name, false)), QString::fromStdString(map.name));
     }
     status->setText(map_pick->count() ? "" : "그 로봇에 지도가 없다");
     suggest();
