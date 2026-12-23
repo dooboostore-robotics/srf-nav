@@ -114,7 +114,7 @@ export function init(host) {
       status.textContent = '복사하는 중 ... (큰 지도는 시간이 걸린다)';
       try {
         host.noteReferenceOnly('지도 복사');
-        const copied = await host.rpc('map/copy', { from: robotPick.value, name: mapPick.value, as }, 180000);
+        const copied = await host.rpc('map/copy', { from: robotPick.value, name: mapPick.value, as }, 3600000);  // 답이 없는 로봇은 게이트웨이가 알린다: 큰 지도 · 느린 와이파이를 여기서 끊지 않는다
         if (!copied.ok) throw new Error(copied.message || '');
         // 복사한 지도를 목록에서 골라 둔다 — "복사하고 사용" 이면 바로 load
         if (![...mapSelect.options].some((option) => option.value === as)) mapSelect.append(new Option(as, as));

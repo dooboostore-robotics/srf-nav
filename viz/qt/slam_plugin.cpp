@@ -27,6 +27,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/map_copy.hpp"
 #include "core/nav_text.hpp"
 
 #include "srf_engine/msgs.hpp"
@@ -34,7 +35,6 @@
 #include "srf_map/map_srv.hpp"
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/qos.hpp"
-#include "srf_engine/util/base64.hpp"
 #include "srf_engine/util/json.hpp"
 #include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/fill_box.hpp"
@@ -114,43 +114,6 @@ auto with_retries(Call call) {
       if (tries == 3) throw;
     }
     std::this_thread::sleep_for(std::chrono::seconds(1));
-  }
-}
-
-// web map/copy 와 같다: 원본 로봇 (from) 에서 파일을 조각으로 읽어 (get_map_file) 보는 로봇 (to) 에 쓴다 (put_map_file).
-// 지도 = map.yaml · map.pgm (꼭) + map.id · markers.yaml · surface.ply · splats.ply · slam_state.bin (있으면). 실패하면 throw
-void copy_map_files(srf_engine::Node& node, const std::string& from, const std::string& to, const std::string& name,
-                    const std::string& as) {
-  using Text = srf_engine::msgs::String;
-  const auto call = [&node](const std::string& robot, const char* service, const srf_engine::Json& request) {
-    const PublishTargetScope scope(srf_engine::net::app_named(robot));
-    return srf_engine::Json::parse(node.call_service<Text, Text>(service, Text{request.dump()}).data).value_or(srf_engine::Json::object());
-  };
-  for (const std::string file : {"map.yaml", "map.pgm", "map.id", "markers.yaml", "surface.ply", "splats.ply", "slam_state.bin"}) {
-    const bool required = file == "map.yaml" || file == "map.pgm";
-    for (std::int64_t offset = 0;;) {
-      srf_engine::Json get = srf_engine::Json::object();
-      get["name"] = name;
-      get["file"] = file;
-      get["offset"] = offset;
-      const auto chunk = call(from, "map_catalog/get_map_file", get);
-      if (!chunk["ok"].as_bool()) {
-        if (required) throw std::runtime_error(file + " 를 읽지 못했다");
-        break;  // 선택 파일은 없으면 건너뛴다
-      }
-      const auto bytes = srf_engine::base64::decode(chunk["data"].as_string());
-      if (!bytes) throw std::runtime_error("base64 가 아니다");
-      srf_engine::Json put = srf_engine::Json::object();
-      put["name"] = as;
-      put["file"] = file;
-      put["offset"] = offset;
-      put["data"] = chunk["data"];
-      offset += static_cast<std::int64_t>(bytes->size());
-      const bool last = offset >= chunk["total"].as_int(0) || bytes->empty();
-      put["last"] = last;
-      if (!call(to, "map_catalog/put_map_file", put)["ok"].as_bool()) throw std::runtime_error(file + " 를 쓰지 못했다");
-      if (last) break;
-    }
   }
 }
 }  // namespace
@@ -657,7 +620,7 @@ void SlamPlugin::open_copy_dialog() {
     status->setText("복사하는 중 ... (큰 지도는 시간이 걸린다)");
     // shortcut: 진행 중 창을 닫으면 복사는 끝까지 돌고 결과만 버린다, 취소가 필요하면 copy_map_files 에 멈춤 표시를 넘긴다
     run_in_background(dialog, [node = &host_->model().node(), from, here, name, as = as.toStdString(), use] {
-      copy_map_files(*node, from, here, name, as);
+      copy_map_files(node->context(), srf_engine::net::app_named(from), srf_engine::net::app_named(here), name, as);
       if (use) {
         const PublishTargetScope scope(srf_engine::net::app_named(here));
         const auto response = node->call_service<srf_map::LoadMapRequest, srf_map::LoadMapResponse>(
