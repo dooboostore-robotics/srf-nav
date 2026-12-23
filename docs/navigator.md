@@ -147,7 +147,7 @@ State: `navigator.active()`, `path_size()`.
 
 ## Related docs
 
-- [twist_mux](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/twist_mux.md) — mixes `cmd_vel_nav` (priority 10) with human control
+- [twist_mux](https://github.com/dooboostore-robotics/srf-mux/blob/main/docs/twist_mux.md) — mixes `cmd_vel_nav` (priority 10) with human control
 - [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme) · [map_server](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_server.md) — map and pose
 - [nav2](nav2/README.md) — the full navigation stack
 

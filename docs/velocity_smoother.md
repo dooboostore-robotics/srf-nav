@@ -64,10 +64,10 @@ The default velocity limits (0.26 m/s, 1.82 rad/s) match the TurtleBot3 Burger.
 ## Example
 
 ```cpp
-#include "srf_engine/nodes/twist_mux_node.hpp"
+#include "srf_mux/nodes/twist_mux_node.hpp"
 #include "srf_nav/nodes/velocity_smoother_node.hpp"
 
-nodes.push_back(std::make_unique<srf_engine::nodes::TwistMuxNode>(
+nodes.push_back(std::make_unique<srf_mux::TwistMuxNode>(
     context, "twist_mux", std::map<std::string, srf_engine::ParamValue>{{"cmd_vel_out", std::string("cmd_vel_mux")}}));
 nodes.push_back(std::make_unique<srf_nav::VelocitySmootherNode>(
     context, "velocity_smoother",
@@ -89,7 +89,7 @@ nodes.push_back(std::make_unique<srf_nav::VelocitySmootherNode>(
 
 ## Related docs
 
-- [twist_mux](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/twist_mux.md) · [collision_monitor](collision_monitor.md)
+- [twist_mux](https://github.com/dooboostore-robotics/srf-mux/blob/main/docs/twist_mux.md) · [collision_monitor](collision_monitor.md)
 
 ## Source locations
 

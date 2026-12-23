@@ -60,7 +60,7 @@ Full parameters: [docs/nav2](docs/nav2/README.md).
 
 `srf_nav::register_codecs()` (`srf_nav/codecs.hpp`) registers the codecs of the four navigate / compute-path actions and the LoadMap / SaveMap / DeleteMap services with srf-engine's peer network (`net::register_action_codec`, `net::register_rpc_codec`). Names and byte layout are those the engine used before the split, so older peers still talk to newer ones (`tests/test_nav_codecs.cpp` pins the bytes). It is idempotent; `BtNavigatorNode`, `PlannerServerNode`, `FrontierExplorerNode` and the viewer plugins call it themselves. Call it yourself in a process that only sends these goals or calls to another process.
 
-A typical velocity chain: nav2 / navigator → `cmd_vel_nav` → `twist_mux` (srf-engine) → `velocity_smoother` → `collision_monitor` → `cmd_vel` → wheel controller. See [docs/nav2/README.md](docs/nav2/README.md) for the full data flow.
+A typical velocity chain: nav2 / navigator → `cmd_vel_nav` → `twist_mux` ([srf-mux](https://github.com/dooboostore-robotics/srf-mux)) → `velocity_smoother` → `collision_monitor` → `cmd_vel` → wheel controller. See [docs/nav2/README.md](docs/nav2/README.md) for the full data flow.
 
 ## Getting started
 

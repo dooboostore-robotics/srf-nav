@@ -153,7 +153,7 @@ To turn it off/on at runtime, change `enabled` via `collision_monitor/set_parame
 
 ## Related docs
 
-- [twist_mux](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/twist_mux.md) → [velocity_smoother](velocity_smoother.md) → **collision_monitor** → hardware
+- [twist_mux](https://github.com/dooboostore-robotics/srf-mux/blob/main/docs/twist_mux.md) → [velocity_smoother](velocity_smoother.md) → **collision_monitor** → hardware
 - [map_marker](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_marker.md) — keepout and speed zones on the map (used at the planning stage)
 - [nav2](nav2/README.md)
 

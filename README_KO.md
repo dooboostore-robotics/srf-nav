@@ -60,7 +60,7 @@ planner와 controller는 이름으로 등록되는 플러그인(`NavPlannerPlugi
 
 `srf_nav::register_codecs()`(`srf_nav/codecs.hpp`)는 navigate / compute-path action 네 개와 LoadMap / SaveMap / DeleteMap service의 codec을 srf-engine의 peer network에 등록합니다(`net::register_action_codec`, `net::register_rpc_codec`). 이름과 바이트 배치는 분리 전에 엔진이 쓰던 것과 같으므로, 예전 peer도 새 peer와 계속 통신합니다(`tests/test_nav_codecs.cpp`가 바이트를 고정해 둡니다). 여러 번 호출해도 안전하며, `BtNavigatorNode`, `PlannerServerNode`, `FrontierExplorerNode`, 뷰어 플러그인은 스스로 호출합니다. 이 goal이나 호출을 다른 프로세스로 보내기만 하는 프로세스에서는 직접 호출하세요.
 
-일반적인 속도 명령 흐름: nav2 / navigator → `cmd_vel_nav` → `twist_mux`(srf-engine) → `velocity_smoother` → `collision_monitor` → `cmd_vel` → 바퀴 controller. 전체 데이터 흐름은 [docs/nav2/README.md](docs/nav2/README.md)를 보세요.
+일반적인 속도 명령 흐름: nav2 / navigator → `cmd_vel_nav` → `twist_mux`([srf-mux](https://github.com/dooboostore-robotics/srf-mux)) → `velocity_smoother` → `collision_monitor` → `cmd_vel` → 바퀴 controller. 전체 데이터 흐름은 [docs/nav2/README.md](docs/nav2/README.md)를 보세요.
 
 ## 시작하기
 
