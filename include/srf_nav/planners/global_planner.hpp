@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <memory>
@@ -25,6 +26,7 @@ struct Pose2 {
 };
 
 using Cell = std::pair<int, int>;
+using Voxel = std::array<int, 3>;  // (i, j, k)
 
 struct Neighbor {
   int dx = 0;
@@ -65,6 +67,28 @@ std::vector<std::pair<double, double>> to_world(const Costmap& costmap, const st
 std::vector<Cell> walk_back(const std::map<Cell, Cell>& parents, Cell end);
 
 std::vector<Cell> line_cells_bresenham(Cell a, Cell b);
+
+// 칸 가운데 a 에서 b 까지 곧은 선이 닿는 칸이 모두 ok 인가 (Theta* 의 시야). 모서리를 꼭 지나면 둘레 칸을 다 본다:
+//   그 점이 어느 칸에 드는지는 부동소수점 반올림 (arm64 의 FMA) 이 정한다. 그래서 정수로만 센다.
+template <class Ok>
+bool line_clear(const Voxel& a, const Voxel& b, const Ok& ok) {
+  std::array<std::int64_t, 3> length{};
+  for (int axis = 0; axis < 3; ++axis) length[axis] = std::abs(b[axis] - a[axis]);
+  std::array<std::int64_t, 3> half{1, 1, 1};  // 축마다 다음 칸 경계까지 (반 칸 단위): 그 경계의 t = half / (2 length)
+  for (Voxel cell = a; cell != b;) {
+    int first = 0;
+    for (int axis = 1; axis < 3; ++axis)
+      if (half[axis] * length[first] < half[first] * length[axis]) first = axis;
+    const std::int64_t at = half[first], per = length[first];
+    std::array<int, 3> step{};  // 이 t 에 함께 넘는 축들
+    for (int axis = 0; axis < 3; ++axis)
+      if (length[axis] > 0 && half[axis] * per == at * length[axis]) step[axis] = b[axis] > a[axis] ? 1 : -1, half[axis] += 2;
+    for (int part = 1; part < 8; ++part)
+      if (!ok(Voxel{cell[0] + (part & 1 ? step[0] : 0), cell[1] + (part & 2 ? step[1] : 0), cell[2] + (part & 4 ? step[2] : 0)})) return false;
+    for (int axis = 0; axis < 3; ++axis) cell[axis] += step[axis];
+  }
+  return true;
+}
 
 std::vector<std::pair<double, double>> densify(const Costmap& costmap, const std::vector<Cell>& corners);
 

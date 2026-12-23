@@ -165,7 +165,6 @@ std::vector<srf_engine::msgs::Point> with_altitude(const std::vector<std::pair<d
 
 std::vector<srf_engine::msgs::Point> plan_voxels(const Costmap& costmap, const Pose2& start, const Pose2& goal,
                                                  const VoxelSearch& options) {
-  using Voxel = std::array<int, 3>;
   const int width = costmap.width;
   const int height = costmap.height;
   const int depth = costmap.z_voxels;
@@ -240,8 +239,11 @@ std::vector<srf_engine::msgs::Point> plan_voxels(const Costmap& costmap, const P
     return options.base + options.weight * (value == NO_INFORMATION ? INSCRIBED_INFLATED_OBSTACLE - 1 : value) / 252.0;
   };
   const auto heuristic = [&](const Voxel& v) { return options.heuristic ? options.base * meters(v, goal_voxel) : 0.0; };
-  // Theta*: a 에서 b 까지 곧게 갈 수 있나 (반 칸 간격으로 본다) — 되면 길이 x 평균 칸 비용
+  // Theta*: a 에서 b 까지 곧게 갈 수 있나 — 되면 길이 x 평균 칸 비용 (반 칸 간격으로 본다)
   const auto line = [&](const Voxel& a, const Voxel& b) -> std::optional<double> {
+    if (!line_clear(a, b, ok)) {
+      return std::nullopt;
+    }
     const double length = meters(a, b);
     const int samples = std::max(1, static_cast<int>(std::ceil(length / (0.5 * std::min(xy, zr)))));
     double sum = 0.0;
@@ -249,9 +251,6 @@ std::vector<srf_engine::msgs::Point> plan_voxels(const Costmap& costmap, const P
       const double t = static_cast<double>(s) / samples;
       const Voxel v{static_cast<int>(std::lround(a[0] + (b[0] - a[0]) * t)), static_cast<int>(std::lround(a[1] + (b[1] - a[1]) * t)),
                     static_cast<int>(std::lround(a[2] + (b[2] - a[2]) * t))};
-      if (!ok(v)) {
-        return std::nullopt;
-      }
       sum += travel(cost(v));
     }
     return length * sum / (samples + 1);
@@ -304,13 +303,7 @@ std::vector<srf_engine::msgs::Point> plan_voxels(const Costmap& costmap, const P
             continue;
           }
           const Voxel next{current.voxel[0] + di, current.voxel[1] + dj, current.voxel[2] + dk};
-          if (!ok(next)) {
-            continue;
-          }
-          // 대각선은 축 방향 한 걸음씩도 다 갈 수 있어야 (모서리를 깎지 않는다)
-          if ((di != 0 && !ok(Voxel{current.voxel[0] + di, current.voxel[1], current.voxel[2]})) ||
-              (dj != 0 && !ok(Voxel{current.voxel[0], current.voxel[1] + dj, current.voxel[2]})) ||
-              (dk != 0 && !ok(Voxel{current.voxel[0], current.voxel[1], current.voxel[2] + dk}))) {
+          if (!line_clear(current.voxel, next, ok)) {  // 대각선은 둘레 칸도 다 갈 수 있어야 (모서리를 깎지 않는다)
             continue;
           }
           Voxel via = current.voxel;

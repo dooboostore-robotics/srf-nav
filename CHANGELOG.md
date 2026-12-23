@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Theta\* could put path points in blocked cells: a straight segment was checked at sample points or Bresenham cells, not at every cell it touches. Along an exact cell corner the outcome also depended on rounding (arm64). `line_clear` now checks every touched cell with integers; paths can be slightly longer around corners.
+
 ### Added
 
 - Terminal viewer: the goal is a robot moving along a line with the metres left on the plan (`NavigationModel::trip`); the SLAM page shows keyframes and loop closures.

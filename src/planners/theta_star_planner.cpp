@@ -77,7 +77,9 @@ std::vector<std::pair<double, double>> ThetaStarPlanner::create_plan(const Costm
       }
       Cell via = current.cell;
       std::optional<double> value;
-      if (grandparent) {
+      // 이은 선은 칸 간격으로 채워 나간다: 닿는 칸을 다 본다 (Bresenham 칸만 보면 채운 점이 안 본 칸에 든다)
+      if (grandparent && line_clear({grandparent->first, grandparent->second, 0}, {next.first, next.second, 0},
+                                    [&](const Voxel& v) { return ok(v[0], v[1]); })) {
         if (const auto through = edge(*grandparent, next)) {
           via = *grandparent;
           value = best[*grandparent] + *through;

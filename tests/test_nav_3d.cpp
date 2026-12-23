@@ -161,6 +161,38 @@ SRF_TEST(nav3d_grid_planners_fly_over_a_low_wall) {
   CHECK_THROWS_AS(navfn.create_plan_3d(tall, start, goal), srf_nav::PlannerError);
 }
 
+SRF_TEST(nav3d_line_clear_sees_every_cell_the_line_touches) {
+  using srf_nav::Voxel;
+  const auto clear = [](const Voxel& b, const Voxel& blocked) {
+    const auto ok = [&](const Voxel& v) { return v != blocked; };
+    const bool there = srf_nav::line_clear(Voxel{0, 0, 0}, b, ok);
+    CHECK_EQ(there, srf_nav::line_clear(b, Voxel{0, 0, 0}, ok));
+    return there;
+  };
+  for (const Voxel& touched : {Voxel{1, 0, 0}, Voxel{2, 0, 0}, Voxel{1, 1, 0}, Voxel{2, 1, 0}}) CHECK(!clear({3, 1, 0}, touched));  // 가운데에서 모서리를 지난다
+  CHECK(!clear({2, 1, 0}, {1, 0, 0}) && !clear({2, 1, 0}, {1, 1, 0}) && clear({2, 1, 0}, {0, 1, 0}));
+  CHECK(!clear({1, 1, 0}, {1, 0, 0}) && !clear({1, 1, 0}, {0, 1, 0}));                                // 모서리를 꼭 지난다: 양쪽 다
+  CHECK(!clear({1, 1, 1}, {1, 1, 0}) && !clear({-1, -1, -1}, {0, -1, -1}) && clear({1, 1, 1}, {2, 1, 1}));  // 높이까지 셋이 함께
+  CHECK(!clear({0, 0, 5}, {0, 0, 3}) && clear({0, 0, 5}, {0, 0, 6}));
+}
+
+SRF_TEST(nav3d_theta_star_2d_points_stay_out_of_blocked_cells) {
+  srf_engine::Context context;
+  srf_engine::Node node(context, "planner_host");
+  srf_nav::ThetaStarPlanner theta;
+  theta.configure(node, "Theta");
+  srf_nav::Costmap costmap(0.05, 60, 40, 0.0, 0.0);
+  for (int i = 25; i < 32; ++i)
+    for (int j = 12; j < 26; ++j) costmap.set_cost(i, j, srf_nav::LETHAL_OBSTACLE);
+  costmap.inflate(0.1, 0.2, 3.0);
+  int blocked = 0;
+  for (int from = 2; from < 38; from += 3)
+    for (int to = 2; to < 38; to += 3)
+      for (const auto& [x, y] : theta.create_plan(costmap, srf_nav::Pose2{0.3, 0.05 * from + 0.025}, srf_nav::Pose2{2.7, 0.05 * to + 0.025}))
+        blocked += costmap.cost_at(x, y) >= srf_nav::INSCRIBED_INFLATED_OBSTACLE ? 1 : 0;
+  CHECK_EQ(0, blocked);
+}
+
 SRF_TEST(nav3d_2d_plans_get_an_altitude_ramp_and_ground_paths_stay_flat) {
   srf_nav::Costmap flat(0.05, 60, 40, 0.0, 0.0);
   srf_engine::Context context;
