@@ -118,7 +118,7 @@ auto with_retries(Call call) {
 }
 
 // web map/copy 와 같다: 원본 로봇 (from) 에서 파일을 조각으로 읽어 (get_map_file) 보는 로봇 (to) 에 쓴다 (put_map_file).
-// 지도 = map.yaml · map.pgm (꼭) + map.id · markers.yaml · surface.ply · slam_state.bin (있으면). 실패하면 throw
+// 지도 = map.yaml · map.pgm (꼭) + map.id · markers.yaml · surface.ply · splats.ply · slam_state.bin (있으면). 실패하면 throw
 void copy_map_files(srf_engine::Node& node, const std::string& from, const std::string& to, const std::string& name,
                     const std::string& as) {
   using Text = srf_engine::msgs::String;
@@ -126,7 +126,7 @@ void copy_map_files(srf_engine::Node& node, const std::string& from, const std::
     const PublishTargetScope scope(srf_engine::net::app_named(robot));
     return srf_engine::Json::parse(node.call_service<Text, Text>(service, Text{request.dump()}).data).value_or(srf_engine::Json::object());
   };
-  for (const std::string file : {"map.yaml", "map.pgm", "map.id", "markers.yaml", "surface.ply", "slam_state.bin"}) {
+  for (const std::string file : {"map.yaml", "map.pgm", "map.id", "markers.yaml", "surface.ply", "splats.ply", "slam_state.bin"}) {
     const bool required = file == "map.yaml" || file == "map.pgm";
     for (std::int64_t offset = 0;;) {
       srf_engine::Json get = srf_engine::Json::object();
@@ -253,7 +253,7 @@ void SlamPlugin::initialize(VizHost& host) {
       const auto response = with_retries([&] {
         return node->call_service<srf_map::SaveMapRequest, srf_map::SaveMapResponse>("map_catalog/save_map", request);
       });
-      return response.result ? QString("saved %1").arg(QString::fromStdString(name))
+      return response.result ? QString("saved %1").arg(QString::fromStdString(name + (response.message.empty() ? "" : " — " + response.message)))
                              : QString("save 실패: %1").arg(QString::fromStdString(name));
     });
   });

@@ -162,6 +162,7 @@ void add_map_rpc(WebRpc& rpc, srf_engine::Context& context) {
         "map_catalog/save_map", request);
     srf_engine::Json result = srf_engine::Json::object();
     result["result"] = response.result;
+    result["message"] = response.message;
     return result;
   });
 
@@ -189,7 +190,7 @@ void add_map_rpc(WebRpc& rpc, srf_engine::Context& context) {
   });
 
   // 다른 로봇의 지도를 보는 로봇 (이 요청의 app) 으로 복사한다: {from: "이름#id" 꼬리표, name, as}. 원본 로봇에서 파일을 조각으로 읽어 이쪽에 쓴다.
-  //   로봇끼리는 직접 이어져 있지 않다 — 이 PC 가 중개한다. 지도 = map.yaml · map.pgm (꼭) + markers.yaml · surface.ply · slam_state.bin (있으면)
+  //   로봇끼리는 직접 이어져 있지 않다 — 이 PC 가 중개한다. 지도 = map.yaml · map.pgm (꼭) + markers.yaml · surface.ply · splats.ply · slam_state.bin (있으면)
   rpc.add("map/copy", [&context](const srf_engine::Json& params, const WebRpc::Notify&) -> srf_engine::Json {
     using Text = srf_engine::msgs::String;
     srf_engine::Json result = srf_engine::Json::object();
@@ -201,7 +202,7 @@ void add_map_rpc(WebRpc& rpc, srf_engine::Context& context) {
       return srf_engine::Json::parse(reply.data).value_or(srf_engine::Json::object());
     };
     try {
-      for (const char* file : {"map.yaml", "map.pgm", "map.id", "markers.yaml", "surface.ply", "slam_state.bin"}) {
+      for (const char* file : {"map.yaml", "map.pgm", "map.id", "markers.yaml", "surface.ply", "splats.ply", "slam_state.bin"}) {
         const bool required = std::string(file) == "map.yaml" || std::string(file) == "map.pgm";  // map.id 는 같은 지도라는 표 — 옮겨 와도 그대로
         for (std::int64_t offset = 0, total = 0;; ) {
           srf_engine::Json get = srf_engine::Json::object();

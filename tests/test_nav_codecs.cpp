@@ -86,7 +86,7 @@ std::vector<std::uint8_t> encode_samples() {
   save.free_thresh = 0.25;
   save.occupied_thresh = 0.65;
   append_value(out, save);
-  append_value(out, srf_map::SaveMapResponse{true});
+  append_value(out, srf_map::SaveMapResponse{true, "no splats"});
   append_value(out, srf_map::DeleteMapRequest{"old"});
   append_value(out, srf_map::DeleteMapResponse{false, "in use"});
   return out;
@@ -94,14 +94,14 @@ std::vector<std::uint8_t> encode_samples() {
 
 }  // namespace
 
-// The digest was taken from the codecs as they were in srf-engine, before they moved here.
+// The digest was taken from the codecs as they were in srf-engine, before they moved here; peer protocol v15 added SaveMapResponse::message.
 SRF_TEST(nav_codecs_wire_format_is_unchanged) {
   srf_nav::register_codecs();
   srf_nav::register_codecs();  // idempotent
   const std::vector<std::uint8_t> bytes = encode_samples();
   const std::string digest = srf_engine::hash::hex(srf_engine::hash::sha256(
       std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())));
-  CHECK_EQ(std::string("68ee15e9de9dc12541af2b2085c650df84ed9da60cfa687b155c465f07ebe459"), digest);
+  CHECK_EQ(std::string("669d1cc089d868baeccd694199cea05b52e41b9489389658a2de2ef29e4ba350"), digest);
 }
 
 SRF_TEST(nav_codecs_actions_roundtrip_between_peers) {

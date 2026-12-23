@@ -187,6 +187,7 @@ export function init(host) {
       try {
         const response = await host.rpc(method, { name });
         if (response.result) {
+          if (response.message) setLevel(mapStatus, `saved ${name} — ${response.message}`, 'warn');
           return;
         }
       } catch (error) {
