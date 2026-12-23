@@ -56,12 +56,12 @@ void SlamPage::rebuild() {
     fill.read(config_.save->fill_3d, config_.save->initial_3d);
     tui::ask_fill(app_.ui(), "저장할 때 3D 면 채우기", fill, [this](const std::string& value) { set_fill("fill_holes_3d", value); });
   }, tui::PredicateFn{}, fills);
-  add<tui::ActionItem>("g", tui::LabelFn([this] { return std::string("저장할 때 2D 지도: ") + (config_.save && config_.save->fill_2d == "surface" ? "3D 면으로 (짐작)" : config_.save && config_.save->fill_2d == "none" ? "본 것만" : "작은 모름만"); }), [this] {
+  add<tui::ActionItem>("g", tui::LabelFn([this] { return std::string("저장할 때 2D 지도: ") + (config_.save && config_.save->fill_2d == "surface" ? "3D 면으로 (본 면만)" : config_.save && config_.save->fill_2d == "none" ? "본 것만" : "작은 모름만"); }), [this] {
     const auto choices = fill_2d_choices(*config_.save);
     std::vector<std::string> labels;
     std::size_t now = 0;
     for (std::size_t i = 0; i < choices.size(); ++i) {
-      labels.push_back(choices[i].second + (choices[i].first == "surface" ? " — 안 본 곳을 짐작으로" : ""));
+      labels.push_back(choices[i].second + (choices[i].first == "surface" ? " — 카메라가 본 면만" : ""));
       if (choices[i].first == config_.save->fill_2d) now = i;
     }
     app_.ui().select("저장할 때 2D 지도", labels, [this, choices](std::optional<std::size_t> picked) {

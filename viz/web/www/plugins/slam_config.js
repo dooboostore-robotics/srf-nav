@@ -139,6 +139,6 @@ export function saveFill(host, parent, refresh) {
     const fill = new FillChoice();
     fill.read(save.fill_3d, save.initial_3d);
     solid.render(fill, solid.error);
-    flat.render(new Fill2d(save.fill_2d, save.initial_2d), flat.error || (save.fill_2d === 'surface' ? '안 본 곳을 짐작으로 칠한다' : ''));
+    flat.render(new Fill2d(save.fill_2d, save.initial_2d), flat.error || (save.fill_2d === 'surface' ? '카메라가 본 면으로만 정한다' : ''));
   };
 }

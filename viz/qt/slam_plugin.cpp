@@ -466,7 +466,7 @@ void SlamPlugin::show_config(const SlamConfig& config) {
   if (fill_2d_->view()->isVisible()) return;  // 고르는 중
   const QSignalBlocker blocker(fill_2d_);
   fill_2d_->clear();
-  for (const auto& [value, label] : fill_2d_choices(*config.save)) fill_2d_->addItem(QString::fromStdString(label + (value == "surface" ? " — 안 본 곳을 짐작으로" : "")), QString::fromStdString(value));
+  for (const auto& [value, label] : fill_2d_choices(*config.save)) fill_2d_->addItem(QString::fromStdString(label + (value == "surface" ? " — 카메라가 본 면만" : "")), QString::fromStdString(value));
   fill_2d_->setCurrentIndex(fill_2d_->findData(QString::fromStdString(config.save->fill_2d)));
 }
 
