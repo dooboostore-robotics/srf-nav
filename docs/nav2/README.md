@@ -74,7 +74,7 @@ flowchart LR
 ```
 
 - Dashed lines are not topics but **direct reads through a C++ reference**. `PlannerServerNode` and `ControllerServerNode` take a `CostmapNode&` in their constructors and read `costmap()` directly (the costmap is not copied over a topic).
-- `twist_mux`, `velocity_smoother`, and `collision_monitor` are regular nodes outside nav2 ([velocity_smoother.md](../velocity_smoother.md) · [collision_monitor.md](../collision_monitor.md); [twist_mux](https://github.com/dooboostore-robotics/srf-mux/blob/main/docs/twist_mux.md) is in srf-mux). For `diff_drive_controller`, see the [control](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/control/README.md#built-in-controllers-builtin_controllers) docs.
+- `twist_mux`, `velocity_smoother`, and `collision_monitor` are regular nodes outside nav2 ([velocity_smoother.md](../velocity_smoother.md) · [collision_monitor.md](../collision_monitor.md); [twist_mux](https://github.com/dooboostore-robotics/srf-mux/blob/main/docs/twist_mux.md) is in srf-mux). For `diff_drive_controller`, see the [control](https://github.com/dooboostore-robotics/srf-control/blob/main/docs/control.md#built-in-controllers-builtin_controllers) docs.
 - By default, `controller_server`'s `cmd_vel_topic` is `cmd_vel` and `behavior_server`'s is `cmd_vel_nav`. When using a mux as above, set both to `cmd_vel_nav`.
 
 ## One navigate_to_pose, step by step
@@ -249,7 +249,7 @@ srf_nav::ControllerServerNode controller(context, *local, "controller_server",
 ## Related docs
 
 - [Node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md) — twist_mux, velocity_smoother, collision_monitor, navigator, map_marker, etc.
-- [control](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/control/README.md) — `diff_drive_controller` (cmd_vel → wheels)
+- [control](https://github.com/dooboostore-robotics/srf-control/blob/main/docs/control.md) — `diff_drive_controller` (cmd_vel → wheels)
 - [moveit](https://github.com/dooboostore-robotics/srf-manipulation/blob/main/docs/moveit/README.md) — arm planning (same plugin structure as nav2)
 
 ## Source locations
