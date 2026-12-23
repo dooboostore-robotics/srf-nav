@@ -27,7 +27,7 @@ flowchart TD
   R -- no --> PC{"progress_checker passes?"}
   PC -- no --> F2["FAILED_TO_MAKE_PROGRESS"]
   PC -- yes --> PL["plugin.compute_velocity_commands()"]
-  PL -- "ControllerError" --> F3["plugin code<br/>(usually NO_VALID_CONTROL)"]
+  PL -- "ControllerError" --> F3["plugin code<br/>(usually NO_VALID_CONTROL),<br/>after failure_tolerance: PATIENCE_EXCEEDED"]
   PL --> NEAR["within 0.6 m of the end and moving forward:<br/>scale v, w by max(0.2, d/0.6)"]
   NEAR --> PUB["publish_command"]
   ROT --> PUB
@@ -79,7 +79,7 @@ flowchart LR
 
 Feedback: `distance_to_goal` (straight-line distance to the end point), `speed` (linear velocity published).
 
-Result error codes (`FollowPathResult`): `NONE`=0, `UNKNOWN`=100, `INVALID_CONTROLLER`=101, `TF_ERROR`=102, `INVALID_PATH`=103, `PATIENCE_EXCEEDED`=104 (unused), `FAILED_TO_MAKE_PROGRESS`=105, `NO_VALID_CONTROL`=106. On failure the server publishes `cmd_vel` 0 once. The `error_msg` for cancel is `"취소"` ("canceled") and for preemption by a new goal is `"새 경로로 바뀌었다"` ("switched to a new path").
+Result error codes (`FollowPathResult`): `NONE`=0, `UNKNOWN`=100, `INVALID_CONTROLLER`=101, `TF_ERROR`=102, `INVALID_PATH`=103, `PATIENCE_EXCEEDED`=104 (after `failure_tolerance`), `FAILED_TO_MAKE_PROGRESS`=105, `NO_VALID_CONTROL`=106. On failure the server publishes `cmd_vel` 0 once. The `error_msg` for cancel is `"취소"` ("canceled") and for preemption by a new goal is `"새 경로로 바뀌었다"` ("switched to a new path").
 
 ### Topics
 
@@ -114,6 +114,7 @@ Result error codes (`FollowPathResult`): `NONE`=0, `UNKNOWN`=100, `INVALID_CONTR
 | `progress_checker.required_movement_radius` | double | `0.5` | > 0 | Moving this far counts as "progress" (m) |
 | `progress_checker.movement_time_allowance` | double | `10.0` | > 0 | How long to tolerate no progress (s) |
 | `progress_checker.required_angle` | double | `0.5` | > 0 | Turning this far also counts as "progress" (rad) |
+| `failure_tolerance` | double | `0.0` | ≥ 0 or −1 | How long a plugin may fail with `NO_VALID_CONTROL` before the goal fails (s): the server publishes 0 velocity and tries again with the next costmap, then fails with `PATIENCE_EXCEEDED`. 0 = fail at once, −1 = never (as in Nav2) |
 | `startup_wait` | double | `1.0` | ≥ 0 | How long to wait for costmap and TF after a goal starts (s) |
 
 ## Example

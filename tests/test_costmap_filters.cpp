@@ -1,4 +1,6 @@
 // costmap filters (keepout_filter, speed_filter from map_markers zones) and switching the costmap topic off.
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -6,6 +8,7 @@
 #include <thread>
 #include <vector>
 
+#include "srf_engine/cloud_io.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_nav/msgs.hpp"
@@ -108,4 +111,80 @@ SRF_TEST(costmap_topic_can_be_switched_off_while_it_keeps_computing) {
   CHECK(costmap.costmap() != nullptr);
   costmap.set_parameter("enable_costmap", true);
   CHECK(wait_until([&] { return width.load() == 100; }));
+}
+
+SRF_TEST(costmap_denoise_removes_lone_cells_and_keeps_walls_and_small_boxes) {
+  using srf_nav::LETHAL_OBSTACLE;
+  srf_nav::Costmap noisy(0.05, 40, 40);
+  noisy.set_cost(5, 5, LETHAL_OBSTACLE);                                      // 외톨이
+  noisy.set_cost(0, 39, LETHAL_OBSTACLE);                                     // 구석의 외톨이
+  noisy.set_cost(10, 10, LETHAL_OBSTACLE), noisy.set_cost(11, 11, LETHAL_OBSTACLE);  // 비스듬한 둘
+  for (int i = 0; i < 20; ++i) noisy.set_cost(i, 20, LETHAL_OBSTACLE);         // 한 칸 두께 벽
+  for (int k = 0; k < 4; ++k) noisy.set_cost(30 + k % 2, 30 + k / 2, LETHAL_OBSTACLE);  // 10 cm 상자
+  noisy.set_cost(35, 5, srf_nav::NO_INFORMATION);
+  const auto count = [](const srf_nav::Costmap& c) { return std::count(c.costs.begin(), c.costs.end(), LETHAL_OBSTACLE); };
+  auto map = noisy;
+  map.denoise(1, 8);
+  CHECK(map.costs == noisy.costs);  // 1 이하는 그대로 (nav2)
+  map.denoise(2, 8);
+  CHECK_EQ(26, count(map));
+  CHECK_EQ(srf_nav::FREE_SPACE, map.cost(5, 5));
+  CHECK_EQ(srf_nav::FREE_SPACE, map.cost(0, 39));
+  CHECK_EQ(srf_nav::NO_INFORMATION, map.cost(35, 5));
+  map = noisy;
+  map.denoise(2, 4);
+  CHECK_EQ(24, count(map));  // 넷만 이으면 비스듬한 둘도 외톨이
+  map = noisy;
+  map.denoise(4, 8);
+  CHECK_EQ(24, count(map));  // 딱 4 칸은 남는다
+  map = noisy;
+  map.denoise(5, 8);
+  CHECK_EQ(20, count(map));  // 벽만
+}
+
+SRF_TEST(costmap_footprint_clearing_and_denoise_layer) {
+  srf_engine::Context context;
+  srf_engine::Node source(context, "source");
+  srf_engine::msgs::OccupancyGrid grid;
+  grid.header = srf_engine::msgs::Header{0.0, "map"};
+  grid.info.resolution = 0.05;
+  grid.info.width = grid.info.height = 60;
+  grid.info.origin.orientation.w = 1.0;
+  grid.data.assign(3600, 0);
+  grid.data[30 * 60 + 29] = 100, grid.data[31 * 60 + 29] = 100;  // 지도의 벽이 발자국 안 (위치가 조금 틀린 때)
+  source.publish("map", grid, srf_engine::QOS_LATCHED);
+  srf_engine::msgs::TFMessage tf;
+  srf_engine::msgs::TransformStamped t;
+  t.header = srf_engine::msgs::Header{0.0, "map"};
+  t.child_frame_id = "base_footprint";
+  t.transform.translation = {1.525, 1.525, 0.0};
+  t.transform.rotation.z = t.transform.rotation.w = std::sqrt(0.5);  // 90° 돌아 섰다: 몸의 앞 = map +y
+  tf.transforms.push_back(t);
+  source.publish("tf_static", tf, srf_engine::QOS_LATCHED);
+  srf_nav::CostmapNode costmap(context, "local_costmap",
+                               {{"plugins", std::vector<std::string>{"static_layer", "voxel_layer", "denoise_layer"}},
+                                {"footprint", std::string("[[0.07, 0.13], [0.07, -0.13], [-0.2, -0.13], [-0.2, 0.13]]")},
+                                {"point_cloud_sources", std::vector<std::string>{"points"}},
+                                {"z_voxels", std::int64_t{0}},
+                                {"update_frequency", 20.0}});
+  const std::vector<std::array<float, 3>> points{
+      {1.525F, 1.375F, 0.2F}, {1.575F, 1.375F, 0.2F},   // 자기 몸 위 (뒤 15 cm)
+      {1.525F, 1.725F, 0.2F}, {1.525F, 1.775F, 0.2F},   // 몸 앞 20 cm 로 뻗은 팔: 발자국 밖
+      {2.525F, 0.525F, 0.2F},                           // 빈 바닥의 헛칸 하나
+  };
+  const auto cloud = srf_engine::make_cloud(points, std::vector<std::array<std::uint8_t, 3>>(points.size(), {1, 1, 1}), "map", 0.0);
+  const auto at = [&](double x, double y) { return costmap.costmap()->cost_at(x, y); };
+  CHECK(wait_until([&] {
+    source.publish("points", cloud, srf_engine::QOS_SENSOR_DATA);
+    return costmap.costmap() && at(1.525, 1.725) == srf_nav::LETHAL_OBSTACLE;
+  }));
+  CHECK_EQ(srf_nav::FREE_SPACE, at(1.525, 1.375));
+  CHECK_EQ(srf_nav::LETHAL_OBSTACLE, at(1.475, 1.525));  // 지도의 벽은 발자국 안이어도 남는다
+  CHECK_EQ(srf_nav::FREE_SPACE, at(2.525, 0.525));
+  srf_engine::msgs::rcl_interfaces::Parameter off;
+  off.name = "voxel_layer.footprint_clearing_enabled";
+  off.value.type = static_cast<std::uint8_t>(srf_engine::msgs::rcl_interfaces::ParameterType::Bool);
+  off.value.bool_value = false;
+  CHECK((source.call_service<srf_engine::msgs::rcl_interfaces::SetParametersRequest, srf_engine::msgs::rcl_interfaces::SetParametersResponse>("local_costmap/set_parameters", {{off}}).results.at(0).successful));
+  CHECK(wait_until([&] { return at(1.525, 1.375) == srf_nav::LETHAL_OBSTACLE; }));
 }

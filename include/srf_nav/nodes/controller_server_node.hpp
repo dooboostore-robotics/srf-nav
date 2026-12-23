@@ -82,6 +82,8 @@ class ControllerServerNode final : public srf_engine::Node {
   srf_engine::Parameter<double> xy_goal_tolerance_;
   srf_engine::Parameter<double> yaw_goal_tolerance_;
   srf_engine::Parameter<double> startup_wait_;
+  srf_engine::Parameter<double> failure_tolerance_;
+  double last_valid_cmd_time_ = 0.0;
   // 고도 (드론): max_vel_z > 0 이면 경로 높이를 linear.z 로 따라간다. 0 (기본) = 지상 로봇, 높이를 보지 않는다
   srf_engine::Parameter<double> max_vel_z_;
   srf_engine::Parameter<double> altitude_gain_;

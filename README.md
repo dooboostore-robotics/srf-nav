@@ -17,7 +17,7 @@ The map nodes live in [srf-map](https://github.com/dooboostore-robotics/srf-map)
 | `srf_nav::CostmapNode` | (given) | Layers the map, lidar and map-marker zones (keepout, speed) into a per-cell cost; global and local instances | [costmap.md](docs/nav2/costmap.md) |
 | `srf_nav::NavigatorNode` | `navigator` | Lightweight navigation in one node: A\* on `map` to `goal_pose` / `goal_poses`, then path following | [navigator.md](docs/navigator.md) |
 | `srf_nav::VelocitySmootherNode` | `velocity_smoother` | Limits velocity commands to max speed and acceleration; ramps to zero when input stops | [velocity_smoother.md](docs/velocity_smoother.md) |
-| `srf_nav::CollisionMonitorNode` | `collision_monitor` | Last safety stage: stops, slows or limits the command when lidar points enter zones around the robot | [collision_monitor.md](docs/collision_monitor.md) |
+| `srf_nav::CollisionMonitorNode` | `collision_monitor` | Last safety stage: stops, slows or limits the command when lidar points enter zones around the robot (shapes can depend on the velocity) | [collision_monitor.md](docs/collision_monitor.md) |
 | `srf_nav::FrontierExplorerNode` | `explore` | `explore` action: sends `navigate_to_pose` goals to frontiers until the map is complete | [frontier_explorer.md](docs/frontier_explorer.md) |
 
 Planners and controllers are plugins (`NavPlannerPlugin`, `NavControllerPlugin`) registered by name; you can add your own ([planners.md › Writing your own](docs/nav2/planners.md#writing-your-own), [controllers.md](docs/nav2/controllers.md)).
@@ -46,9 +46,10 @@ All names are global (no node-name prefix; one nav2 stack per `Context`).
 
 ### 3D driving (robots with altitude)
 
-All opt-in; with the defaults ground robots behave as before.
+All opt-in except footprint clearing; with the other defaults ground robots behave as before.
 
 - **Costmap**: add `voxel_layer` to `plugins`. Points of the `PointCloud2` sources (`point_cloud_sources`, default `map_surface`) between `min_obstacle_height` and `max_obstacle_height` (0.05–2.0 m) become obstacles and are also marked in height layers `z_voxels` · `z_resolution` · `origin_z` (16 · 0.2 · 0.0). One message is the whole obstacle set of its source (no ray clearing). `cloud_min_range` (0.0 m) drops points closer than that to the sensor (the robot's own gripper in a wrist camera) — for clouds in the sensor frame. 2D map walls are not in the height layers.
+- **Costmap noise**: cells under the robot footprint are cleared from `obstacle_layer` and `voxel_layer` (`<layer>.footprint_clearing_enabled`, default `true`). `denoise_layer` in `plugins` removes groups of fewer than `denoise_layer.minimal_group_size` (2) obstacle cells. Both work as in Nav2.
 - **Planner**: with height layers Navfn · Theta\* · Smac 2D search in 3D; otherwise the 2D path gets a start→goal altitude ramp. `plan_3d` (default `true`; `false` for wheeled robots), `keep_altitude` (default `false`; a goal z of 0 means "keep the current height").
 - **Controller**: `max_vel_z` > 0 follows the path height with `linear.z` (`altitude_gain` 1.0, `altitude_lookahead_dist` 0.5, `general_goal_checker.z_goal_tolerance` 0.15); a larger height error is corrected before moving forward. Sideways `linear.y`: DWB `max_vel_y`, MPPI `motion_model: Omni`.
 - **velocity_smoother · collision_monitor**: pass `linear.y` / `linear.z` (`max_linear_speed_y|z`, `max_linear_accel_y|z`).

@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- collision_monitor: zones whose shape depends on the velocity (Nav2 `type: velocity_polygon`, `velocity_polygons`, `holonomic`), for example to see the rear corners when turning in place. Off unless a zone is given that type.
+- controller_server: `failure_tolerance` (Nav2, default `0.0`): while the plugin finds no valid control the robot stands and tries again for this long, then `PATIENCE_EXCEEDED`.
+- Costmap: `denoise_layer` (Nav2 DenoiseLayer: `minimal_group_size` 2, `group_connectivity_type` 8) and `<layer>.footprint_clearing_enabled` (default `true`) for `obstacle_layer` and `voxel_layer`: cells under the robot are no longer obstacles.
 - SLAM / Map panel (web, Qt, terminal): the SLAM setup the app really runs (nodes, plugins, features, inputs · outputs with Hz), also before SLAM starts (service `planned_nodes`), and how holes are filled when a map is saved.
 - Terminal viewer: the goal is a robot moving along a line with the metres left on the plan (`NavigationModel::trip`); the SLAM page shows keyframes and loop closures.
 

@@ -66,6 +66,7 @@ ControllerServerNode::ControllerServerNode(srf_engine::Context& context, Costmap
                                                     [](double value) { return value > 0.0; })),
       startup_wait_(declare_parameter<double>("startup_wait", 1.0,
                                               [](double value) { return value >= 0.0; })),
+      failure_tolerance_(declare_parameter<double>("failure_tolerance", 0.0, [](double value) { return value >= 0.0 || value == -1.0; })),
       max_vel_z_(declare_parameter<double>("max_vel_z", 0.0, [](double value) { return value >= 0.0; })),
       altitude_gain_(declare_parameter<double>("altitude_gain", 1.0, [](double value) { return value > 0.0; })),
       altitude_lookahead_dist_(declare_parameter<double>("altitude_lookahead_dist", 0.5, [](double value) { return value >= 0.0; })),
@@ -213,6 +214,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
         Pose2{pose.pose.position.x, pose.pose.position.y, yaw_of(pose.pose.orientation), pose.pose.position.z});
   }
   const double started = now();
+  if (!path_update_) last_valid_cmd_time_ = started;  // 재계획마다 새로 세면 막힌 채 영영 기다린다
   preempt_.store(false);
   // preempt_ 만 보면 경로 둘이 연달아 왔을 때 앞의 것이 여기서 플래그를 지워, 뒤의 것을 두고 끝까지 달린다 — 줄 선 경로도 본다
   const auto replaced = [this] { return preempt_.load() || (action_ && action_->pending() > 0); };
@@ -262,6 +264,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
     const auto pose_value = costmap_.get_robot_pose();
     if (!costmap || !pose_value) {
       ++waited_costmap;
+      last_valid_cmd_time_ = now();
       if (now() - started <= startup_wait_.value()) {
         continue;
       }
@@ -346,6 +349,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       z_error = target_z - pose.z;
       if (std::abs(z_error) > z_goal_tolerance_.value()) {  // 높이가 많이 다르면 앞으로 가지 않고 먼저 오르내린다
         publish_command(Velocity{0.0, 0.0, 0.0, climb(z_error)}, controller.local_plan(), dist_to_goal, frame, handle, tick);
+        last_valid_cmd_time_ = now();
         ++tick;
         continue;
       }
@@ -359,8 +363,14 @@ srf_nav::FollowPathResult ControllerServerNode::run(
     try {
       command = controller.compute_velocity_commands(pose, velocity, path, *costmap, period);
       ++computed;
+      last_valid_cmd_time_ = now();
     } catch (const ControllerError& error) {
-      return fail(error.code, error.what());
+      // nav2 failure_tolerance: 이만큼은 서서 (속도 0) 다음 costmap 으로 다시 해 본다. 0 = 바로 실패, -1 = 끝없이
+      const double tolerance = failure_tolerance_.value();
+      if (tolerance == 0.0 || error.code != srf_nav::FollowPathResult::NO_VALID_CONTROL) return fail(error.code, error.what());
+      if (tolerance > 0.0 && now() - last_valid_cmd_time_ > tolerance) return fail(srf_nav::FollowPathResult::PATIENCE_EXCEEDED, error.what());
+      stop();
+      continue;
     }
     if (dist_to_goal < 0.6 && command.linear > 0.0) {
       const double scale = std::max(0.2, dist_to_goal / 0.6);

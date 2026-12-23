@@ -58,8 +58,8 @@ srf_engine::msgs::PointCloud2 voxel_cloud(const Costmap& costmap, const std::str
 }
 
 bool valid_layer(const std::string& name) {
-  return name == "static_layer" || name == "obstacle_layer" || name == "voxel_layer" || name == "inflation_layer" ||
-         name == "keepout_filter" || name == "speed_filter";
+  return name == "static_layer" || name == "obstacle_layer" || name == "voxel_layer" || name == "denoise_layer" ||
+         name == "inflation_layer" || name == "keepout_filter" || name == "speed_filter";
 }
 
 }  // namespace
@@ -115,6 +115,15 @@ CostmapNode::CostmapNode(srf_engine::Context& context, std::string name, std::ma
       markers_topic_(declare_parameter<std::string>("markers_topic", "map_markers", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       speed_limit_topic_(declare_parameter<std::string>("speed_limit_topic", "speed_limit")) {
   listener_ = std::make_unique<srf_tf::TransformListener>(buffer_, *this);
+  // 구독 (latch 된 지도가 바로 rebuild 를 부른다) 보다 먼저
+  for (const std::string layer : {"obstacle_layer", "voxel_layer"})
+    if (has_layer(layer))
+      footprint_clearing_enabled_[layer] = declare_parameter<bool>(layer + ".footprint_clearing_enabled", true, nullptr, [this](const bool&) { rebuild(); });
+  if (has_layer("denoise_layer")) {
+    const auto redenoise = [this](const std::int64_t&) { rebuild(); };
+    minimal_group_size_ = declare_parameter<std::int64_t>("denoise_layer.minimal_group_size", 2, [](std::int64_t value) { return value >= 1 && value <= 1'000'000; }, redenoise);
+    group_connectivity_type_ = declare_parameter<std::int64_t>("denoise_layer.group_connectivity_type", 8, [](std::int64_t value) { return value == 4 || value == 8; }, redenoise);
+  }
   // voxel_layer 파라미터는 구독 (latch 된 지도가 바로 rebuild 를 부른다) 보다 먼저
   if (has_layer("voxel_layer")) {
     const auto relayer = [this](const auto&) { rebuild(); };
@@ -406,6 +415,23 @@ void CostmapNode::rebuild() {
   if (!costmap || !costmap->valid()) {
     return;
   }
+  // nav2 obstacle_layer · voxel_layer 의 footprint_clearing_enabled: 로봇이 선 자리는 비었다 (팔 · 몸이 찍힌 점). 그 센서 층만 — 지도의 벽은 그대로
+  std::set<std::pair<int, int>> body;
+  if (has_layer("obstacle_layer") || has_layer("voxel_layer")) {
+    if (const auto pose = get_robot_pose()) {
+      auto footprint = get_robot_footprint();
+      if (footprint.empty()) {  // nav2 makeFootprintFromRadius: 16 각형
+        for (int k = 0; k < 16; ++k) footprint.push_back({robot_radius_.value() * std::cos(k * M_PI / 8.0), robot_radius_.value() * std::sin(k * M_PI / 8.0), 0.0});
+      }
+      for (auto& p : footprint)
+        p = srf_engine::msgs::Point{pose->x + std::cos(pose->theta) * p.x - std::sin(pose->theta) * p.y, pose->y + std::sin(pose->theta) * p.x + std::cos(pose->theta) * p.y, 0.0};
+      const auto cells = costmap->convex_polygon_cells(footprint);
+      body.insert(cells.begin(), cells.end());
+    }
+  }
+  const auto cleared = [&](const std::string& layer, const std::pair<int, int>& cell) {
+    return body.count(cell) > 0 && footprint_clearing_enabled_.at(layer).value();
+  };
   if (has_layer("obstacle_layer")) {
     // obstacles_는 global_frame의 (0,0) 기준 resolution 격자다. 지도 origin이 격자에 맞지 않아도
     // 되도록 칸 중심을 world로 바꾼 뒤 이 costmap의 칸으로 다시 찾는다.
@@ -414,7 +440,10 @@ void CostmapNode::rebuild() {
       const double x = (static_cast<double>(ci) + 0.5) * stored_resolution;
       const double y = (static_cast<double>(cj) + 0.5) * stored_resolution;
       const auto cell = costmap->world_to_map(x, y);
-      if (cell) {
+      if (cell && cleared("obstacle_layer", *cell)) {  // 기억에서도 지운다 (nav2 는 층의 격자에 FREE 를 쓴다)
+        std::lock_guard<std::mutex> lock(mutex_);
+        obstacles_.erase({ci, cj});
+      } else if (cell) {
         costmap->set_cost(cell->first, cell->second, LETHAL_OBSTACLE);
       }
     }
@@ -443,12 +472,15 @@ void CostmapNode::rebuild() {
         if (!cell) {
           continue;
         }
-        costmap->set_cost(cell->first, cell->second, LETHAL_OBSTACLE);
+        if (!cleared("voxel_layer", *cell)) costmap->set_cost(cell->first, cell->second, LETHAL_OBSTACLE);
         if (const auto k = costmap->z_to_map(p[2]); k && costmap->has_voxels()) {
           costmap->set_voxel_cost(cell->first, cell->second, *k, LETHAL_OBSTACLE);
         }
       }
     }
+  }
+  if (has_layer("denoise_layer")) {
+    costmap->denoise(static_cast<int>(minimal_group_size_.value()), static_cast<int>(group_connectivity_type_.value()));
   }
   std::optional<srf_engine::msgs::MapMarkers> markers;
   {

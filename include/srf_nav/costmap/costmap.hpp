@@ -64,6 +64,10 @@ class Costmap {
 
   [[nodiscard]] static Costmap from_occupancy_grid(const srf_engine::msgs::OccupancyGrid& grid, bool track_unknown_space = true);
   void inflate(double inscribed_radius, double inflation_radius, double cost_scaling_factor);
+  // nav2_costmap_2d::DenoiseLayer 흉내: 이어진 칸이 minimal_group_size 보다 적은 LETHAL 무리를 FREE 로 (connectivity 4 | 8). costs 만 — voxels 는 그대로.
+  void denoise(int minimal_group_size, int group_connectivity_type);
+  // nav2 setConvexPolygonCost 가 칠하는 칸: 볼록 다각형 (costmap 프레임) 의 테두리와 속. 지도 밖은 뺀다.
+  [[nodiscard]] std::vector<std::pair<int, int>> convex_polygon_cells(const std::vector<srf_engine::msgs::Point>& polygon) const;
   [[nodiscard]] srf_engine::msgs::OccupancyGrid to_message(const srf_engine::msgs::Header& header) const;
 
   double resolution = 0.05;

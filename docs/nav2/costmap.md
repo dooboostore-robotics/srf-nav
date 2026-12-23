@@ -34,8 +34,9 @@ flowchart TD
   end
   BASE --> OB["2. obstacle_layer<br/>obstacle cells remembered from the laser = 254"]
   OB --> VX["3. voxel_layer<br/>cloud points in the height band = 254<br/>(2D grid + optional height layers)"]
-  VX --> KO["4. keepout_filter<br/>cells inside kind 'keepout' zones = 254"]
-  KO --> IN["5. inflation_layer<br/>spread cost around 254 cells"]
+  VX --> DN["4. denoise_layer<br/>small groups of 254 cells = 0"]
+  DN --> KO["5. keepout_filter<br/>cells inside kind 'keepout' zones = 254"]
+  KO --> IN["6. inflation_layer<br/>spread cost around 254 cells"]
   IN --> PUB["swap costmap_ → publish 'node_name/costmap' (latched)"]
   SP["speed_filter (separate, periodic)<br/>if the robot is inside a kind 'speed' zone<br/>publish speed_limit"]
 ```
@@ -80,6 +81,14 @@ Point cloud obstacles, for robots with altitude (drones) or 3D sensors. Add `vox
 - Inflation runs per layer; cells within the inscribed radius above or below a wall become 253.
 - With height layers, controllers and behaviors check collision at the robot's altitude (a height outside the layers counts as blocked), and Navfn, Theta\* and Smac 2D can plan in 3D ([planners.md](planners.md#3d-planning)).
 - It also publishes `<node_name>/costmap_voxels` (`PointCloud2`, latched): one coloured point per costed voxel. Only the outer voxels of obstacles are sent, byte 16 of each point is the kind (1–253 cost, 254 obstacle, 255 obstacle with open top), and above 120 000 points the inflation tail is dropped, then points are subsampled.
+
+### footprint clearing
+
+`obstacle_layer.footprint_clearing_enabled` · `voxel_layer.footprint_clearing_enabled` (default `true`, as in Nav2): cells under the robot footprint (outline and inside; without a `footprint`, a circle of `robot_radius`) are not obstacles of that sensor layer — a camera that sees the robot's own arm does not block the robot. Map walls (`static_layer`) and keepout zones under the robot stay. Only the 2D grid is cleared, not the height layers. An arm that reaches past the footprint still marks obstacles.
+
+### denoise_layer
+
+Nav2's `DenoiseLayer`: groups of connected 254 cells with **fewer than** `denoise_layer.minimal_group_size` cells (default 2: lone cells) become 0. `denoise_layer.group_connectivity_type` 8 (default) also joins cells that touch at a corner, 4 only at a side. It runs after the sensor layers and before keepout and inflation, on the 2D grid only (not the height layers). Small groups of the map are removed too when `static_layer` is in the same costmap. Compare the size of the real obstacles in cells before raising the value: a small object seen only in part can be 2 to 4 cells of 5 cm.
 
 ### keepout_filter
 
@@ -130,7 +139,7 @@ Parameter `enable_costmap` (and `enable_costmap_voxels`, `enable_speed_limit`): 
 |---|---|---|---|---|
 | `global_frame` | string | `"map"` | | Costmap frame (`odom` for local) |
 | `robot_base_frame` | string | `"base_footprint"` | | |
-| `plugins` | string[] | `["static_layer", "inflation_layer"]` | Only `static_layer` · `obstacle_layer` · `voxel_layer` · `inflation_layer` · `keepout_filter` · `speed_filter` | Layers and filters to enable (paint order is fixed as in the diagram above) (read-only) |
+| `plugins` | string[] | `["static_layer", "inflation_layer"]` | Only `static_layer` · `obstacle_layer` · `voxel_layer` · `denoise_layer` · `inflation_layer` · `keepout_filter` · `speed_filter` | Layers and filters to enable (paint order is fixed as in the diagram above) (read-only) |
 | `robot_radius` | double | `0.1` | > 0 | Robot radius = inscribed radius (m) |
 | `footprint` | string | `"[]"` | `[]` or a polygon | See [footprint](#footprint) |
 | `inflation_radius` | double | `0.55` | > 0 | Inflation end distance (m) |
@@ -161,6 +170,14 @@ Declared only with `voxel_layer` (the height values repaint at once when changed
 | `z_resolution` | double | `0.2` | > 0 | Layer thickness, m |
 | `origin_z` | double | `0.0` | | Bottom of layer 0, m |
 | `cloud_min_range` | double | `0.0` | ≥ 0 | Points closer to the sensor than this are dropped (m); for clouds in the sensor frame |
+
+Declared only with the layer in `plugins` (repaint at once when changed):
+
+| Name | Type | Default | Validation | Description |
+|---|---|---|---|---|
+| `obstacle_layer.footprint_clearing_enabled` · `voxel_layer.footprint_clearing_enabled` | bool | `true` | | See [footprint clearing](#footprint-clearing) |
+| `denoise_layer.minimal_group_size` | int | `2` | 1–1000000 | Smaller groups are removed; 1 removes nothing |
+| `denoise_layer.group_connectivity_type` | int | `8` | 4 or 8 | Neighbors that make a group |
 
 ### C++ accessors
 
@@ -204,7 +221,7 @@ Zones come in through `map_markers`, published by the `map_marker` node. For exa
 
 - **Same**: cost values (0/253/254/255) and the `OccupancyGrid` conversion rule, the inflation formula, layer names, the `<name>/costmap` topic, and the `SpeedLimit` convention.
 - **Different**:
-  - Layers are not plugins but **a fixed set of six, enabled by name**, and the paint order is fixed too.
+  - Layers are not plugins but **a fixed set of seven, enabled by name**, and the paint order is fixed too.
   - **Costmap filters are built from map marker zones, not mask images** (`keepout_filter`, `speed_filter`). There is no `filter_info` server or mask topic.
   - Planners ignore the `footprint` polygon (center cell only).
   - Obstacle memory has no time decay. `voxel_layer` takes each cloud as the whole obstacle set: no raytracing or voxel clearing.

@@ -17,7 +17,7 @@ ROS 2 스타일 C++ 로보틱스 프레임워크인 [srf](https://github.com/doo
 | `srf_nav::CostmapNode` | (지정) | 지도, 라이다, map-marker 구역(keepout, speed)을 겹쳐 셀마다 cost를 매김; global과 local 인스턴스 | [costmap.md](docs/nav2/costmap.md) |
 | `srf_nav::NavigatorNode` | `navigator` | node 하나로 하는 가벼운 내비게이션: `map` 위에서 `goal_pose` / `goal_poses`까지 A\*, 그다음 경로 추종 | [navigator.md](docs/navigator.md) |
 | `srf_nav::VelocitySmootherNode` | `velocity_smoother` | 속도 명령을 최대 속도와 가속도로 제한; 입력이 끊기면 0까지 서서히 줄임 | [velocity_smoother.md](docs/velocity_smoother.md) |
-| `srf_nav::CollisionMonitorNode` | `collision_monitor` | 마지막 안전 단계: 라이다 점이 로봇 주변 구역에 들어오면 명령을 멈추거나, 늦추거나, 제한 | [collision_monitor.md](docs/collision_monitor.md) |
+| `srf_nav::CollisionMonitorNode` | `collision_monitor` | 마지막 안전 단계: 라이다 점이 로봇 주변 구역(속도에 따라 모양을 바꿀 수 있음)에 들어오면 명령을 멈추거나, 늦추거나, 제한 | [collision_monitor.md](docs/collision_monitor.md) |
 | `srf_nav::FrontierExplorerNode` | `explore` | `explore` action: 지도가 완성될 때까지 frontier로 `navigate_to_pose` goal을 보냄 | [frontier_explorer.md](docs/frontier_explorer.md) |
 
 planner와 controller는 이름으로 등록되는 플러그인(`NavPlannerPlugin`, `NavControllerPlugin`)이며, 직접 만들어 추가할 수 있습니다([planners.md › Writing your own](docs/nav2/planners.md#writing-your-own), [controllers.md](docs/nav2/controllers.md)).
@@ -46,9 +46,10 @@ planner와 controller는 이름으로 등록되는 플러그인(`NavPlannerPlugi
 
 ### 3D 주행 (고도가 있는 로봇)
 
-모두 선택 기능이며 기본값에서는 지상 로봇의 동작이 그대로입니다.
+발자국 비우기 말고는 모두 선택 기능이며, 그 기본값에서는 지상 로봇의 동작이 그대로입니다.
 
 - **Costmap**: `plugins`에 `voxel_layer`를 넣으면 `PointCloud2`(`point_cloud_sources`, 기본 `map_surface`)의 `min_obstacle_height`~`max_obstacle_height`(0.05~2.0 m) 점이 장애물이 되고, `z_voxels`·`z_resolution`·`origin_z`(16 · 0.2 · 0.0) 높이 층에도 표시됩니다. 한 메시지가 그 소스의 장애물 전체입니다(광선 지우기 없음). `cloud_min_range`(0.0 m)보다 센서에 가까운 점은 버립니다(손목 카메라에 찍힌 자기 그리퍼) — 센서 좌표로 온 구름에 씁니다. 2D 지도의 벽은 높이 층에 들어가지 않습니다.
+- **Costmap 잡음**: `obstacle_layer` · `voxel_layer`에서 로봇 발자국 안의 칸을 비웁니다(`<층>.footprint_clearing_enabled`, 기본 `true`). `plugins`에 `denoise_layer`를 넣으면 `denoise_layer.minimal_group_size`(2)칸보다 작은 장애물 무리를 지웁니다. 둘 다 Nav2와 같습니다.
 - **Planner**: 높이 층이 있으면 Navfn · Theta\* · Smac 2D가 3D로 탐색하고, 그 밖에는 2D 경로에 시작→목표 높이를 잇습니다. `plan_3d`(기본 `true`; 바퀴 로봇은 `false`), `keep_altitude`(기본 `false`; 목표 z=0을 "지금 높이 유지"로 봄).
 - **Controller**: `max_vel_z`>0이면 `linear.z`로 경로 높이를 따라갑니다(`altitude_gain` 1.0, `altitude_lookahead_dist` 0.5, `general_goal_checker.z_goal_tolerance` 0.15). 높이 차가 허용치를 넘으면 먼저 오르내립니다. 옆 이동 `linear.y`: DWB `max_vel_y`, MPPI `motion_model: Omni`.
 - **velocity_smoother · collision_monitor**: `linear.y` / `linear.z`도 통과시킵니다(`max_linear_speed_y|z`, `max_linear_accel_y|z`).

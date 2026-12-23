@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -87,11 +88,25 @@ std::pair<double, double> CollisionMonitorNode::Polygon::apply(
   return {linear * slowdown_ratio, angular * slowdown_ratio};  // approach: 최소 감속으로 처리
 }
 
-CollisionMonitorNode::Polygon CollisionMonitorNode::PolygonParams::snapshot() const {
+bool CollisionMonitorNode::VelocityPolygonParams::in_range(const srf_engine::msgs::Twist& command, bool holonomic) const {
+  const auto within = [](double value, double low, double high) { return value >= low && value <= high; };
+  const double x = command.linear.x, y = command.linear.y;
+  if (!within(command.angular.z, theta_min.value(), theta_max.value()) || !within(holonomic ? std::hypot(x, y) : x, linear_min.value(), linear_max.value())) return false;
+  if (!holonomic) return true;
+  const double direction = std::atan2(y, x), start = direction_start_angle.value(), end = direction_end_angle.value();
+  return start <= end ? within(direction, start, end) : direction >= start || direction <= end;  // 뒤쪽은 ±π 를 넘어 간다
+}
+
+CollisionMonitorNode::Polygon CollisionMonitorNode::PolygonParams::snapshot(const srf_engine::msgs::Twist& command) const {
   Polygon polygon;
   polygon.name = name;
   polygon.type = type.value();
-  const auto values = points.value();
+  auto values = points.value();
+  if (by_velocity) {
+    const auto found = std::find_if(velocity_polygons.begin(), velocity_polygons.end(), [&](const auto& one) { return one.in_range(command, holonomic); });
+    values = found != velocity_polygons.end() ? found->points.value() : std::vector<double>{};
+    polygon.by_velocity = true, polygon.covered = !values.empty();
+  }
   for (std::size_t i = 0; i + 1 < values.size(); i += 2) {
     polygon.points.emplace_back(values[i], values[i + 1]);
   }
@@ -140,9 +155,15 @@ CollisionMonitorNode::CollisionMonitorNode(srf_engine::Context& context, std::st
     const bool polygon_type = polygon_name == "PolygonStop" || polygon_name == "PolygonSlow";
     PolygonParams polygon;
     polygon.name = polygon_name;
+    const auto kind = std::make_shared<std::string>();
     polygon.type = declare_parameter<std::string>(
         polygon_name + ".type", polygon_type ? "polygon" : "circle",
-        [](const std::string& value) { return value == "polygon" || value == "circle"; });
+        [kind](const std::string& value) {
+          if (!kind->empty() && (*kind == "velocity_polygon" || value == "velocity_polygon")) return value == *kind;  // 하위 다각형은 켤 때 선언한다
+          return value == "polygon" || value == "circle" || value == "velocity_polygon";
+        });
+    *kind = polygon.type.value();
+    polygon.by_velocity = *kind == "velocity_polygon";
     const std::vector<double> fallback = polygon_type ? default_points : std::vector<double>{};
     polygon.points = declare_parameter<std::vector<double>>(
         polygon_name + ".points", fallback,
@@ -165,6 +186,13 @@ CollisionMonitorNode::CollisionMonitorNode(srf_engine::Context& context, std::st
     polygon.angular_limit = declare_parameter<double>(
         polygon_name + ".angular_limit", 0.5, [](double value) { return value >= 0.0; });
     polygon.enabled = declare_parameter<bool>(polygon_name + ".enabled", true);
+    if (polygon.by_velocity) {
+      const srf_engine::msgs::rcl_interfaces::ParameterDescriptor fixed{.read_only = true};
+      polygon.holonomic = declare_parameter<bool>(polygon_name + ".holonomic", false, fixed).value();
+      const auto names = declare_parameter<std::vector<std::string>>(polygon_name + ".velocity_polygons", std::vector<std::string>{}, fixed).value();
+      if (names.empty()) throw std::invalid_argument("collision_monitor: " + polygon_name + ".velocity_polygons 가 없다 (type: velocity_polygon)");
+      for (const auto& one : names) polygon.velocity_polygons.push_back(declare_velocity_polygon(polygon_name + "." + one, polygon.holonomic));
+    }
     polygons_.push_back(std::move(polygon));
   }
 
@@ -188,6 +216,24 @@ CollisionMonitorNode::CollisionMonitorNode(srf_engine::Context& context, std::st
   logger().info("CollisionMonitor: in=%s out=%s base=%s polygons=%zu enabled=%s",
                 cmd_vel_in_topic_.value().c_str(), cmd_vel_out_topic_.value().c_str(),
                 base_frame_id_.value().c_str(), polygons_.size(), enabled_.value() ? "true" : "false");
+}
+
+CollisionMonitorNode::VelocityPolygonParams CollisionMonitorNode::declare_velocity_polygon(const std::string& name, bool holonomic) {
+  VelocityPolygonParams out;
+  out.points = declare_parameter<std::vector<double>>(name + ".points", std::vector<double>{}, [](const std::vector<double>& value) { return value.empty() || valid_polygon_points(value); });
+  if (out.points.value().empty()) throw std::invalid_argument("collision_monitor: " + name + ".points 가 없다");
+  const auto required = [&](const char* key) {  // nav2 처럼 기본값이 없다
+    auto parameter = declare_parameter<double>(name + key, std::numeric_limits<double>::quiet_NaN());
+    if (std::isnan(parameter.value())) throw std::invalid_argument("collision_monitor: " + name + key + " 가 없다");
+    return parameter;
+  };
+  out.linear_min = required(".linear_min"), out.linear_max = required(".linear_max");
+  out.theta_min = required(".theta_min"), out.theta_max = required(".theta_max");
+  if (holonomic) {
+    out.direction_start_angle = declare_parameter<double>(name + ".direction_start_angle", -srf_engine::math::kPi);
+    out.direction_end_angle = declare_parameter<double>(name + ".direction_end_angle", srf_engine::math::kPi);
+  }
+  return out;
 }
 
 void CollisionMonitorNode::on_scan(const std::string& source, const srf_engine::msgs::LaserScan& scan) {
@@ -223,7 +269,7 @@ void CollisionMonitorNode::on_scan(const std::string& source, const srf_engine::
   observations_[source] = Observation{stamp, std::move(points)};
 }
 
-std::pair<double, double> CollisionMonitorNode::check(double linear, double angular, double heading) {
+std::pair<double, double> CollisionMonitorNode::check(const srf_engine::msgs::Twist& command, double linear, double angular, double heading) {
   const double current = now();
   std::map<std::string, Observation> observations;
   {
@@ -246,6 +292,7 @@ std::pair<double, double> CollisionMonitorNode::check(double linear, double angu
     (void)source;
     points.insert(points.end(), observation.points.begin(), observation.points.end());
   }
+  const auto seen = points;  // 돌리기 전 (몸 기준): velocity_polygon 이 본다
   if (heading != 0.0) {
     // shortcut: 다각형은 그대로 두고 점만 돌린다 — 원에 가까운 다각형이면 맞고, 길쭉하면 근사. 정확히 하려면 다각형 쪽에 vy 를 넣어 굴린다 (nav2)
     const double c = std::cos(-heading);
@@ -260,13 +307,13 @@ std::pair<double, double> CollisionMonitorNode::check(double linear, double angu
   std::pair<double, double> best{linear, angular};
   state_.clear();
   for (const auto& params : polygons_) {
-    const Polygon polygon = params.snapshot();
+    const Polygon polygon = params.snapshot(command);
     if (!polygon.enabled) {
       continue;
     }
-    std::pair<double, double> result = polygon.apply(linear, angular, points);
+    std::pair<double, double> result = !polygon.covered ? std::pair{0.0, 0.0} : polygon.apply(linear, angular, polygon.by_velocity ? seen : points);
     // 제자리 회전은 앞으로 박는 움직임이 아니다: slowdown_rotation=false 면 감속 다각형이 회전은 줄이지 않는다 (몸 둘레 여유는 아래 정지 다각형 탈출이 본다)
-    if (!slowdown_rotation_.value() && polygon.action == Action::Slowdown && std::abs(linear) < 1e-6) result.second = angular;
+    if (!polygon.by_velocity && !slowdown_rotation_.value() && polygon.action == Action::Slowdown && std::abs(linear) < 1e-6) result.second = angular;
     bool front = false;
     for (const auto& [x, y] : polygon.points) {
       (void)y;
@@ -275,7 +322,8 @@ std::pair<double, double> CollisionMonitorNode::check(double linear, double angu
         break;
       }
     }
-    if (polygon.action == Action::Stop && result.first == 0.0 && result.second == 0.0) {
+    // velocity_polygon 은 그 움직임이 쓸 자리만 본다: 벗어나는 움직임은 다른 하위 다각형이 맡으니 예외를 두지 않는다 (nav2 도 없다)
+    if (!polygon.by_velocity && polygon.action == Action::Stop && result.first == 0.0 && result.second == 0.0) {
       if (linear < 0.0 && front) {
         result = {linear * reverse_escape_ratio_.value(), angular * reverse_escape_ratio_.value()};
       } else if (std::abs(linear) < 1e-6 && angular != 0.0) {
@@ -291,7 +339,7 @@ std::pair<double, double> CollisionMonitorNode::check(double linear, double angu
     if (std::abs(result.first) < std::abs(best.first) ||
         (std::abs(result.first) == std::abs(best.first) && std::abs(result.second) < std::abs(best.second))) {
       best = result;
-      state_ = polygon.name + ": " + (polygon.action == Action::Stop ? "stop" : "slowdown");
+      state_ = polygon.name + ": " + (!polygon.covered ? "velocity not covered: stop" : polygon.action == Action::Stop ? "stop" : "slowdown");
     }
   }
   return best;
@@ -312,12 +360,12 @@ void CollisionMonitorNode::on_cmd_vel(const srf_engine::msgs::Twist& twist) {
   }
   srf_engine::msgs::Twist output;
   if (twist.linear.y == 0.0) {
-    const auto [linear, angular] = check(twist.linear.x, twist.angular.z);
+    const auto [linear, angular] = check(twist, twist.linear.x, twist.angular.z);
     output.linear.x = linear;
     output.angular.z = angular;
   } else {  // 옆으로도 가는 명령 (holonomic · 드론): 움직이는 방향을 '앞' 으로 같은 검사를 하고, 줄인 비율을 x · y 에 같이 준다
     const double speed = std::hypot(twist.linear.x, twist.linear.y);
-    const auto [scaled, angular] = check(speed, twist.angular.z, std::atan2(twist.linear.y, twist.linear.x));
+    const auto [scaled, angular] = check(twist, speed, twist.angular.z, std::atan2(twist.linear.y, twist.linear.x));
     output.linear.x = twist.linear.x * scaled / speed;
     output.linear.y = twist.linear.y * scaled / speed;
     output.angular.z = angular;

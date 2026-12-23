@@ -40,6 +40,8 @@ namespace srf_nav {
 //     min_obstacle_height ~ max_obstacle_height 의 점을 2D 칸에 찌부려 LETHAL 로 칠하고, z_voxels > 0 이면 높이 층 (costmap()->voxels) 에도 칠한다.
 //     소스마다 한 메시지 = 그 소스의 지금 장애물 전부 (지난 메시지의 점은 버린다 — 지도에서 사라진 것은 costmap 에서도 사라진다).
 //     2D 지도 (static_layer) 는 높이를 모르니 3D 층에는 '모르는 칸' 만 옮긴다 (벽은 점 구름으로만). keepout 은 모든 층.
+//   obstacle_layer · voxel_layer 는 로봇 발자국 안을 비운다 (<층>.footprint_clearing_enabled, nav2 기본 true — 자기 팔 · 몸이 찍힌 점).
+//   denoise_layer (Nav2 DenoiseLayer 대응): 센서 층 뒤, 필터 · 팽창 앞에서 외톨이 장애물 칸을 지운다. 둘 다 2D 칸만 (높이 층은 그대로).
 class CostmapNode final : public srf_engine::Node {
  public:
   ~CostmapNode() override;
@@ -90,6 +92,8 @@ class CostmapNode final : public srf_engine::Node {
   srf_engine::Parameter<double> raytrace_max_range_;
   srf_engine::Parameter<std::string> markers_topic_;
   srf_engine::Parameter<std::string> speed_limit_topic_;
+  std::map<std::string, srf_engine::Parameter<bool>> footprint_clearing_enabled_;  // 층 이름 → <층>.footprint_clearing_enabled (plugins 에 있는 센서 층만)
+  srf_engine::Parameter<std::int64_t> minimal_group_size_, group_connectivity_type_;  // denoise_layer 가 plugins 에 있을 때만 선언한다
   // voxel_layer 가 plugins 에 있을 때만 선언한다
   srf_engine::Parameter<std::vector<std::string>> point_cloud_sources_;
   srf_engine::Parameter<double> min_obstacle_height_;

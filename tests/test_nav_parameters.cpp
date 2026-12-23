@@ -1,12 +1,17 @@
 // ROS 2 parameter rule: tuning values set through <node>/set_parameters take effect at once, wiring values are read-only.
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <mutex>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include "srf_engine/context.hpp"
@@ -118,6 +123,128 @@ SRF_TEST(nav_collision_monitor_polygon_radius_is_live_and_topics_are_read_only) 
   CHECK(rejected_read_only(set(sim, monitor.name(), {string_param("cmd_vel_in_topic", "other")})));
 }
 
+// A collision_monitor with its command, scan and answer. Points are in base_footprint
+struct MonitorRig {
+  srf_engine::Context context;
+  srf_nav::CollisionMonitorNode monitor;
+  srf_engine::Node sim{context, "sim"};
+  srf_tf::StaticTransformBroadcaster static_tf{sim};
+  std::mutex mutex;
+  std::optional<srf_engine::msgs::Twist> out;
+  std::string status;
+
+  explicit MonitorRig(std::map<std::string, srf_engine::ParamValue> parameters) : monitor(context, "collision_monitor", std::move(parameters)) {
+    srf_engine::msgs::TransformStamped laser;
+    laser.header = srf_engine::msgs::Header{1.0, "base_footprint"}, laser.child_frame_id = "laser";
+    static_tf.send_transform(laser);
+    sim.subscribe<srf_engine::msgs::Twist>("cmd_vel", [this](const srf_engine::msgs::Twist& t) { std::lock_guard<std::mutex> lock(mutex); out = t; }, srf_engine::QOS_COMMAND);
+    sim.subscribe<srf_engine::msgs::String>("collision_status", [this](const srf_engine::msgs::String& s) { std::lock_guard<std::mutex> lock(mutex); status = s.data; }, srf_engine::QOS_LATCHED);
+  }
+  ~MonitorRig() { sim.shutdown(); }
+  // true when (x, y, turn) comes out for the command. A single point (px, py) is seen
+  bool gives(double px, double py, std::array<double, 3> command, std::array<double, 3> want) {
+    return eventually([&] {
+      srf_engine::msgs::LaserScan scan;
+      scan.header = {sim.now(), "laser"}, scan.angle_min = std::atan2(py, px), scan.angle_increment = 0.1, scan.range_max = 5.0;
+      scan.ranges = {static_cast<float>(std::hypot(px, py))};
+      sim.publish("scan", scan, srf_engine::QOS_SENSOR_DATA);
+      std::this_thread::sleep_for(std::chrono::milliseconds(30));
+      { std::lock_guard<std::mutex> lock(mutex); out.reset(); }
+      srf_engine::msgs::Twist twist;
+      twist.linear.x = command[0], twist.linear.y = command[1], twist.angular.z = command[2];
+      sim.publish("cmd_vel_mux", twist, srf_engine::QOS_COMMAND);
+      return eventually([&] {
+        std::lock_guard<std::mutex> lock(mutex);
+        return out && std::abs(out->linear.x - want[0]) < 1e-9 && std::abs(out->linear.y - want[1]) < 1e-9 && std::abs(out->angular.z - want[2]) < 1e-9;
+      }, 0.2);
+    }, 1.5);
+  }
+  std::string said() { std::lock_guard<std::mutex> lock(mutex); return status; }
+};
+
+// The front stop zone, and what a body of x -0.20 ... 0.06, y +-0.10 sweeps in the next 20 degrees of a turn, one zone per direction
+std::map<std::string, srf_engine::ParamValue> turning_monitor() {
+  using Points = std::vector<double>;
+  std::map<std::string, srf_engine::ParamValue> p{
+      {"polygons", std::vector<std::string>{"PolygonStop", "Turn"}},
+      {"PolygonStop.points", Points{0.13, 0.14, 0.13, -0.14, 0.0, -0.14, 0.0, 0.14}}, {"PolygonStop.min_points", std::int64_t{1}},
+      {"Turn.type", std::string("velocity_polygon")}, {"Turn.action_type", std::string("stop")}, {"Turn.min_points", std::int64_t{1}},
+      {"Turn.velocity_polygons", std::vector<std::string>{"left", "right", "other"}},
+      {"Turn.left.points", Points{0.06, 0.10, 0.022, 0.115, -0.20, 0.10, -0.222, 0.026, -0.20, -0.10, -0.154, -0.163, 0.06, -0.10, 0.091, -0.074}},
+      {"Turn.right.points", Points{0.06, -0.10, 0.022, -0.115, -0.20, -0.10, -0.222, -0.026, -0.20, 0.10, -0.154, 0.163, 0.06, 0.10, 0.091, 0.074}},
+      {"Turn.other.points", Points{0.06, 0.10, -0.20, 0.10, -0.20, -0.10, 0.06, -0.10}}};
+  for (const auto& [name, from, to, low, high] : {std::tuple{"left", -0.02, 0.02, 0.01, 2.0}, std::tuple{"right", -0.02, 0.02, -2.0, -0.01}, std::tuple{"other", -0.5, 0.5, -2.0, 2.0}}) {
+    const std::string at = std::string("Turn.") + name;
+    p[at + ".linear_min"] = from, p[at + ".linear_max"] = to, p[at + ".theta_min"] = low, p[at + ".theta_max"] = high;
+  }
+  return p;
+}
+
+SRF_TEST(nav_collision_monitor_velocity_polygon_sees_the_rear_corner_of_a_turn) {
+  // a wall beside the rear right corner, nothing in front
+  constexpr double kX = -0.15, kY = -0.14;
+  {
+    auto plain = turning_monitor();
+    plain["polygons"] = std::vector<std::string>{"PolygonStop"};
+    MonitorRig rig(plain);
+    CHECK(rig.gives(kX, kY, {0, 0, 1}, {0, 0, 1}));  // the front zone alone lets the corner swing into it
+  }
+  MonitorRig rig(turning_monitor());
+  CHECK(rig.gives(kX, kY, {0, 0, 1}, {0, 0, 0}));  // turning left swings the corner to the right
+  CHECK_EQ(std::string("enabled | Turn: stop"), rig.said());
+  CHECK(rig.gives(kX, kY, {0, 0, -1}, {0, 0, -1}));  // not trapped: the other turn, forward and back
+  CHECK(rig.gives(kX, kY, {0.2, 0, 0.5}, {0.2, 0, 0.5}));
+  CHECK(rig.gives(kX, kY, {-0.2, 0, 0}, {-0.2, 0, 0}));
+  CHECK(rig.gives(kX, -kY, {0, 0, 1}, {0, 0, 1}));  // mirrored
+  CHECK(rig.gives(kX, -kY, {0, 0, -1}, {0, 0, 0}));
+  CHECK(rig.gives(kX, kY, {0, 0, 3}, {0, 0, 0}));  // no sub-polygon covers it: stop, as Nav2
+  CHECK_EQ(std::string("enabled | Turn: velocity not covered: stop"), rig.said());
+}
+
+SRF_TEST(nav_collision_monitor_velocity_polygon_takes_no_escape) {
+  auto parameters = turning_monitor();
+  parameters["rotation_clearance"] = 0.1;  // smaller than the reach of the corner
+  MonitorRig rig(parameters);
+  CHECK(rig.gives(-0.15, -0.14, {0, 0, 1}, {0, 0, 0}));  // the point is farther than that, and still in the way
+  CHECK(rig.gives(0.11, 0.0, {0, 0, 1}, {0, 0, 0.5}));   // the front zone keeps its escape
+  CHECK(rig.gives(0.11, 0.0, {0.2, 0, 0}, {0, 0, 0}));
+}
+
+SRF_TEST(nav_collision_monitor_velocity_polygon_holonomic_looks_where_it_goes) {
+  using Points = std::vector<double>;
+  std::map<std::string, srf_engine::ParamValue> p{
+      {"polygons", std::vector<std::string>{"Go"}}, {"Go.type", std::string("velocity_polygon")}, {"Go.min_points", std::int64_t{1}}, {"Go.holonomic", true},
+      {"Go.velocity_polygons", std::vector<std::string>{"left", "back", "rest"}},
+      {"Go.left.points", Points{0.1, 0.0, 0.1, 0.4, -0.1, 0.4, -0.1, 0.0}}, {"Go.left.direction_start_angle", 0.8}, {"Go.left.direction_end_angle", 2.3},
+      {"Go.back.points", Points{0.0, 0.1, -0.4, 0.1, -0.4, -0.1, 0.0, -0.1}}, {"Go.back.direction_start_angle", 2.4}, {"Go.back.direction_end_angle", -2.4},  // across pi
+      {"Go.rest.points", Points{0.01, 0.0, 0.0, 0.01, -0.01, 0.0}}};
+  for (const char* name : {"left", "back", "rest"}) {
+    const std::string at = std::string("Go.") + name;
+    p[at + ".linear_min"] = 0.0, p[at + ".linear_max"] = 1.0, p[at + ".theta_min"] = -1.0, p[at + ".theta_max"] = 1.0;
+  }
+  MonitorRig rig(p);
+  CHECK(rig.gives(0.0, 0.3, {0, 0.2, 0}, {0, 0, 0}));
+  CHECK(rig.gives(0.0, 0.3, {0, -0.2, 0}, {0, -0.2, 0}));
+  CHECK(rig.gives(-0.3, 0.0, {-0.2, 0.05, 0}, {0, 0, 0}));
+  CHECK(rig.gives(-0.3, 0.0, {-0.2, -0.05, 0}, {0, 0, 0}));
+  CHECK(rig.gives(-0.3, 0.0, {0, 0.2, 0}, {0, 0.2, 0}));
+}
+
+SRF_TEST(nav_collision_monitor_velocity_polygon_parameters) {
+  for (const char* missing : {"Turn.velocity_polygons", "Turn.left.points", "Turn.left.linear_min", "Turn.right.theta_max"}) {
+    auto parameters = turning_monitor();
+    parameters.erase(missing);
+    srf_engine::Context context;
+    CHECK_THROWS_AS(srf_nav::CollisionMonitorNode(context, "collision_monitor", parameters), std::invalid_argument);
+  }
+  MonitorRig rig(turning_monitor());
+  CHECK(rig.gives(-0.15, -0.14, {0, 0, 1}, {0, 0, 0}));
+  rig.monitor.set_parameter("Turn.left.points", std::vector<double>{0.06, 0.1, -0.2, 0.1, -0.2, -0.1, 0.06, -0.1});
+  CHECK(rig.gives(-0.15, -0.14, {0, 0, 1}, {0, 0, 1}));  // live
+  CHECK_THROWS_AS(rig.monitor.set_parameter("Turn.type", std::string("circle")), srf_engine::ParameterRejectedError);  // the kind is not
+  CHECK_THROWS_AS(rig.monitor.set_parameter("PolygonStop.type", std::string("velocity_polygon")), srf_engine::ParameterRejectedError);
+}
+
 SRF_TEST(nav_costmap_inflation_rebuilds_now_and_update_frequency_rebuilds_timer) {
   srf_engine::Context context;
   srf_engine::Node sim(context, "sim");
@@ -175,6 +302,60 @@ SRF_TEST(nav_controller_server_frequency_rebuilds_tick_timer_and_plugins_are_rea
   plugins.value.type = static_cast<std::uint8_t>(rcl::ParameterType::StringArray);
   plugins.value.string_array_value = {"Other"};
   CHECK(rejected_read_only(set(client, controller.name(), {plugins})));
+}
+
+// nav2 failure_tolerance: 잠깐 막히면 서서 (속도 0) 기다렸다 다시 가고, 오래 막히면 PATIENCE_EXCEEDED. 기본 0 은 바로 실패
+SRF_TEST(nav_controller_server_failure_tolerance_waits_with_zero_velocity) {
+  static std::atomic<bool> blocked;
+  struct Gate final : srf_nav::NavControllerPlugin {
+    srf_nav::Velocity compute_velocity_commands(const srf_nav::Pose2&, const srf_nav::Velocity&, const std::vector<srf_nav::Pose2>&, const srf_nav::Costmap&, double) override {
+      if (blocked) throw srf_nav::ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL, "blocked");
+      return {0.2, 0.0};
+    }
+    std::string type() const override { return "Gate"; }
+  };
+  srf_nav::ControllerRegistry registry = srf_nav::builtin_controllers();
+  registry.add("Gate", [] { return std::make_unique<Gate>(); });
+  srf_engine::Context context;
+  srf_engine::Node client(context, "client");
+  srf_tf::TransformBroadcaster tf(client);
+  srf_engine::msgs::TransformStamped t;
+  t.header.frame_id = "odom", t.child_frame_id = "base_footprint";
+  t.transform.rotation.w = 1.0;
+  srf_nav::CostmapNode local(context, "local_costmap", {{"global_frame", std::string("odom")}, {"plugins", std::vector<std::string>{"inflation_layer"}}, {"rolling_window", true}});
+  srf_nav::ControllerServerNode controller(context, local, "controller_server", {{"FollowPath.plugin", std::string("Gate")}}, registry);
+  std::atomic<double> vx{-1.0};
+  client.subscribe<srf_engine::msgs::Twist>("cmd_vel", [&](const srf_engine::msgs::Twist& m) { vx = m.linear.x; }, srf_engine::QOS_COMMAND);
+  tf.send_transform(t);  // 듣는 costmap 이 생긴 뒤에
+  CHECK(eventually([&] { return local.costmap() != nullptr; }));
+  srf_nav::FollowPathGoal goal;
+  goal.path.header.frame_id = "odom";
+  for (int i = 0; i <= 20; ++i) {
+    srf_engine::msgs::PoseStamped pose;
+    pose.header = goal.path.header;
+    pose.pose.position.x = 0.1 * i, pose.pose.orientation.w = 1.0;
+    goal.path.poses.push_back(pose);
+  }
+  blocked = true;
+  CHECK_EQ(srf_nav::FollowPathResult::NO_VALID_CONTROL, controller.follow_path(goal).error_code);  // 기본 0
+  CHECK(set(client, controller.name(), {double_param("failure_tolerance", 1.0)}).results.at(0).successful);
+  CHECK(!set(client, controller.name(), {double_param("failure_tolerance", -0.5)}).results.at(0).successful);
+  blocked = false;
+  srf_nav::FollowPathResult result;
+  std::atomic<bool> done{false};
+  std::thread follower([&] { result = controller.follow_path(goal), done = true; });
+  CHECK(eventually([&] { return vx > 0.1; }));
+  blocked = true;
+  CHECK(eventually([&] { return vx == 0.0; }));
+  CHECK(!done);
+  blocked = false;
+  CHECK(eventually([&] { return vx > 0.1; }));  // 풀리면 같은 목표를 이어 간다
+  blocked = true;
+  const auto start = std::chrono::steady_clock::now();
+  follower.join();
+  CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() > 0.8);
+  CHECK_EQ(srf_nav::FollowPathResult::PATIENCE_EXCEEDED, result.error_code);
+  CHECK(eventually([&] { return vx == 0.0; }));
 }
 
 // <노드>/list_plugins: loaded = *_plugins 의 id 와 그 type · 설명, available = registry 의 모든 이름 (고르기는 파라미터 그대로)

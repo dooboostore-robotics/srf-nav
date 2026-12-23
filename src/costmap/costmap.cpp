@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <limits>
+#include <map>
 #include <stdexcept>
 
 namespace srf_nav {
@@ -221,6 +222,59 @@ void Costmap::inflate_voxels(double inscribed_radius, double inflation_radius, d
       voxels[static_cast<std::size_t>(k) * cells + index] = value;
     }
   }
+}
+
+void Costmap::denoise(int minimal_group_size, int group_connectivity_type) {
+  if (minimal_group_size <= 1) {
+    return;
+  }
+  std::vector<bool> seen(costs.size(), false);
+  std::vector<std::pair<int, int>> group;
+  for (int j = 0; j < height; ++j) {
+    for (int i = 0; i < width; ++i) {
+      group.clear();
+      const auto visit = [&](int ci, int cj) {
+        if (ci < 0 || cj < 0 || ci >= width || cj >= height || cost(ci, cj) != LETHAL_OBSTACLE) return;
+        const std::size_t index = static_cast<std::size_t>(cj) * static_cast<std::size_t>(width) + static_cast<std::size_t>(ci);
+        if (seen[index]) return;
+        seen[index] = true;
+        group.emplace_back(ci, cj);
+      };
+      visit(i, j);
+      for (std::size_t n = 0; n < group.size(); ++n) {
+        const auto [ci, cj] = group[n];
+        for (int dj = -1; dj <= 1; ++dj)
+          for (int di = -1; di <= 1; ++di)
+            if (group_connectivity_type != 4 || di == 0 || dj == 0) visit(ci + di, cj + dj);
+      }
+      if (static_cast<int>(group.size()) < minimal_group_size) {
+        for (const auto& [ci, cj] : group) set_cost(ci, cj, FREE_SPACE);
+      }
+    }
+  }
+}
+
+std::vector<std::pair<int, int>> Costmap::convex_polygon_cells(const std::vector<srf_engine::msgs::Point>& polygon) const {
+  std::vector<std::pair<int, int>> edge, cells;
+  for (std::size_t k = 0; k < polygon.size(); ++k) {
+    const auto cell = [&](const srf_engine::msgs::Point& p) {
+      return std::pair{static_cast<int>(std::floor((p.x - origin_x) / resolution)), static_cast<int>(std::floor((p.y - origin_y) / resolution))};
+    };
+    const auto [i, j] = cell(polygon[k]);
+    const auto [i1, j1] = cell(polygon[(k + 1) % polygon.size()]);
+    line_cell(i, j, i1, j1, edge);
+    edge.emplace_back(i1, j1);
+  }
+  std::map<int, std::pair<int, int>> rows;  // 줄 j 마다 테두리의 가장 왼 · 오른 칸 (볼록이라 그 사이가 속이다)
+  for (const auto& [i, j] : edge) {
+    const auto [row, added] = rows.try_emplace(j, i, i);
+    row->second = {std::min(row->second.first, i), std::max(row->second.second, i)};
+  }
+  for (const auto& [j, span] : rows) {
+    if (j < 0 || j >= height) continue;
+    for (int i = std::max(0, span.first); i <= std::min(width - 1, span.second); ++i) cells.emplace_back(i, j);
+  }
+  return cells;
 }
 
 std::uint8_t Costmap::layer_footprint_cost(const std::uint8_t* layer, double x, double y, double yaw) const {
