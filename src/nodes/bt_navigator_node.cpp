@@ -94,6 +94,7 @@ BtNavigatorNode::~BtNavigatorNode() {
   if (through_action_) {
     through_action_->shutdown();
   }
+  shutdown();  // 타이머·구독 콜백이 멤버를 만지기 전에 멈춘다
 }
 
 std::shared_ptr<BtNavigatorNode::FollowHandle> BtNavigatorNode::current_follow() const {

@@ -12,6 +12,8 @@
 #include <QPushButton>
 #include <QMainWindow>
 #include <QStatusBar>
+#include <QAbstractItemView>
+#include <QScrollArea>
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -22,6 +24,7 @@
 #include <ctime>
 #include <memory>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "core/nav_text.hpp"
@@ -34,6 +37,7 @@
 #include "srf_engine/util/base64.hpp"
 #include "srf_engine/util/json.hpp"
 #include "srf_viz/qt/background.hpp"
+#include "srf_viz/qt/fill_box.hpp"
 #include "srf_viz/qt/map_view.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_window.hpp"
@@ -340,7 +344,39 @@ void SlamPlugin::initialize(VizHost& host) {
         lists_by_robot_[srf_engine::net::message_origin().name] = message.data;
       }, srf_engine::QOS_LATCHED);
 
-  grid->setRowStretch(8, 1);  // 줄들을 위로 모은다 (남는 높이는 맨 아래)
+  // 저장할 때 채우기 + 적용된 구성 (web 의 slam_config.js 와 같다): 값의 주인은 노드, 시작 전이면 앱
+  fill_ = new QWidget(panel);
+  auto* fills = new QVBoxLayout(fill_);
+  fills->setContentsMargins(0, 6, 0, 0);
+  fill_title_ = new QLabel(fill_);
+  fill_3d_ = new FillBox("3D 면", kFill3dHelp, [this](std::string value) { set_fill("fill_holes_3d", value); }, fill_);
+  auto* flat = new QWidget(fill_);
+  auto* flat_row = new QHBoxLayout(flat);
+  flat_row->setContentsMargins(0, 0, 0, 0);
+  fill_2d_ = new QComboBox(flat);
+  fill_2d_->setAccessibleName("2D 지도");
+  flat->setToolTip(kFill2dHelp);
+  flat_row->addWidget(new QLabel("2D 지도", flat));
+  flat_row->addWidget(fill_2d_, 1);
+  connect(fill_2d_, &QComboBox::activated, this, [this] { set_fill("fill_holes_2d", fill_2d_->currentData().toString().toStdString()); });
+  fills->addWidget(fill_title_);
+  fills->addWidget(fill_3d_);
+  fills->addWidget(flat);
+  fill_->hide();
+  grid->addWidget(fill_, 8, 0, 1, 4);
+  config_label_ = new QLabel(panel);
+  config_label_->setWordWrap(true);
+  config_label_->setTextFormat(Qt::RichText);
+  config_label_->setAlignment(Qt::AlignTop);
+  auto* scroll = new QScrollArea(panel);  // 노드가 많으면 길다
+  scroll->setWidgetResizable(true);
+  scroll->setFrameShape(QFrame::NoFrame);
+  scroll->setMinimumHeight(160);
+  scroll->setWidget(config_label_);
+  grid->addWidget(scroll, 9, 0, 1, 4);
+  config_reader_ = std::make_shared<SlamConfigReader>(model->node().context());
+
+  grid->setRowStretch(9, 1);
   dock_->setWidget(panel);
   host.add_dock(dock_, Qt::RightDockWidgetArea);
 
@@ -361,6 +397,7 @@ void SlamPlugin::shutdown() {
   if (timer_ != nullptr) {
     timer_->stop();
   }
+  config_reader_.reset();
   if (dock_ != nullptr) {
     dock_->deleteLater();
     dock_ = nullptr;
@@ -395,10 +432,66 @@ void SlamPlugin::update_collision_button() {
   collision_button_->setStyleSheet(collision_enabled_ ? "background:#1f6b43;" : "background:#7a2a2a;");
 }
 
+void SlamPlugin::read_config() {
+  if (config_reading_ || !config_reader_) return;
+  config_reading_ = true;
+  run_in_background(config_label_, [reader = config_reader_, app = config_robot_, fresh = std::exchange(config_fresh_, false)] { return reader->read(app, fresh); },
+                    [this, app = config_robot_](std::optional<SlamConfig> config, const std::string&) {
+                      config_reading_ = false;
+                      if (app == config_robot_) show_config(config ? *config : SlamConfig{});
+                    });
+}
+
+void SlamPlugin::show_config(const SlamConfig& config) {
+  using Kind = SlamConfig::Row::Kind;
+  QString html = "<table width='100%'>";
+  for (const auto& row : config.rows()) {
+    const QString left = QString::fromStdString(row.left).toHtmlEscaped(), right = QString::fromStdString(row.right).toHtmlEscaped();
+    const QString color = row.attention ? " style='color:#e0a030'" : "";
+    if (row.kind == Kind::Note) html += QString("<tr><td colspan='2'%1><small>%2</small></td></tr>").arg(color, left);
+    else if (row.kind == Kind::Item) html += QString("<tr><td>%1</td><td align='right'>%2</td></tr>").arg(left, right);
+    else html += QString("<tr><td><br><b>%1</b></td><td align='right'%2><br>%3</td></tr>").arg(left, color, right);
+  }
+  config_label_->setText(html + "</table>");
+
+  fill_->setVisible(config.save.has_value());
+  if (!config.save) return;
+  save_node_ = config.save->node;
+  fill_title_->setText(!config.save->faces ? "<b>저장할 때 채우기</b><br>이 앱은 저장할 때 3D 면을 만들지 않는다 (map_mesh_memory_mb 0)" : config.started ? "<b>저장할 때 채우기</b>" : "<b>저장할 때 채우기</b> · 다음 SLAM 에 쓴다");
+  fill_3d_->setVisible(config.save->faces);
+  fill_2d_->parentWidget()->setVisible(config.save->faces);
+  srf_viz::core::FillChoice fill;
+  fill.read(config.save->fill_3d, config.save->initial_3d);
+  fill_3d_->render(fill);
+  if (fill_2d_->view()->isVisible()) return;  // 고르는 중
+  const QSignalBlocker blocker(fill_2d_);
+  fill_2d_->clear();
+  for (const auto& [value, label] : fill_2d_choices(*config.save)) fill_2d_->addItem(QString::fromStdString(label + (value == "surface" ? " — 안 본 곳을 짐작으로" : "")), QString::fromStdString(value));
+  fill_2d_->setCurrentIndex(fill_2d_->findData(QString::fromStdString(config.save->fill_2d)));
+}
+
+void SlamPlugin::set_fill(const std::string& name, const std::string& value) {
+  auto filters = host_->model().target_filters();  // 대상 모두 (SLAM 시작과 같다)
+  if (filters.empty()) filters.emplace_back();
+  fill_->setEnabled(false);
+  run_in_background(fill_, [context = &host_->model().node().context(), filters, node = save_node_, name, value] { return set_text_parameter(*context, filters, node, name, value); },
+                    [this](std::optional<std::string> failure, const std::string& error) {
+                      fill_->setEnabled(true);
+                      const std::string why = failure ? *failure : error;
+                      status_label_->setText(why.empty() ? QString("저장할 때 채우기를 바꿨다") : QString("채우기 실패: %1").arg(QString::fromStdString(why)));
+                      fill_3d_->reset();  // 거절됐으면 칸을 노드의 값으로 되돌린다
+                      config_fresh_ = true;
+                      read_config();
+                    });
+}
+
 void SlamPlugin::refresh() {
   if (host_ == nullptr || mode_label_ == nullptr) {
     return;
   }
+  const std::string robot = host_->model().focus_robot().empty() ? std::string() : host_->model().app_label(host_->model().focus_robot());
+  if (robot != std::exchange(config_robot_, robot)) fill_3d_->reset(), config_ticks_ = 0;
+  if (config_label_->isVisible() && config_ticks_++ % 7 == 0) read_config();  // 약 2 초마다, 보일 때만
   const std::string mode = slam_status_text();
   mode_label_->setText(QString("SLAM: %1").arg(QString::fromStdString(mode)));
   slam_button_->setText(mode == "mapping" ? "stop SLAM" : "start SLAM");

@@ -23,7 +23,7 @@ class CollisionMonitorNode final : public srf_engine::Node {
  public:
   explicit CollisionMonitorNode(srf_engine::Context& context, std::string name = "collision_monitor",
                             std::map<std::string, srf_engine::ParamValue> parameters = {});
-  ~CollisionMonitorNode() override = default;
+  ~CollisionMonitorNode() override { shutdown(); }  // 타이머·구독 콜백이 멤버를 만지기 전에 멈춘다
 
   CollisionMonitorNode(const CollisionMonitorNode&) = delete;
   CollisionMonitorNode& operator=(const CollisionMonitorNode&) = delete;

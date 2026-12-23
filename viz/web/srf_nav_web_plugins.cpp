@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/slam_config.hpp"
 #include "srf_engine/action.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
@@ -305,6 +306,10 @@ void SlamWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   host.add_www(SRF_NAV_VIZ_WEB_WWW);
   add_map_topics(host);
   add_map_rpc(host.rpc(), host.context());
+  // 적용된 SLAM 구성 ({app: "이름#id", fresh}) — core/slam_config.hpp
+  host.rpc().add("slam/config", [reader = std::make_shared<SlamConfigReader>(host.context())](const srf_engine::Json& params, const WebRpc::Notify&) {
+    return reader->read(params["app"].as_string(), params["fresh"].as_bool()).json();
+  });
 }
 
 MapEditorWebPlugin::MapEditorWebPlugin() : VizWebPlugin({"mapeditor", "Map Editor", "/plugins/mapeditor.js"}) {}

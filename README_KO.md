@@ -199,7 +199,9 @@ srf_nav::BtNavigatorNode navigator(context);               // 이제 navigate_to
 
 ![SLAM / Map 패널: 다른 로봇의 지도 복사](docs/images/slam-map-copy.png)
 
-웹 플러그인은 `srf_viz::web::VizWebPlugin`입니다. `configure()`는 이 저장소의 `viz/web/www`(`plugins/slam.js`, `navigation.js`, `mapeditor.js`)를 gateway의 정적 폴더에 추가하고, 패널이 호출하는 gateway RPC를 붙입니다 — `nav/navigate_to_pose`, `nav/compute_path_to_pose`, `nav/navigate_through_poses`, `nav/compute_path_through_poses`, `nav/cancel`(navigation)과 `map/load`, `map/save`, `map/delete`, `map/unload`, `map/slam_mode`, `map/image`, `map/image_put`(slam, mapeditor). 이름과 parameter는 srf-viz 코어가 예전에 제공하던 것과 같으므로, `navigation`을 등록하면 코어 뷰어의 클릭해서 이동하기와 취소(`www/app.js`)가 계속 동작합니다.
+SLAM / Map 패널(웹 · Qt · 터미널)은 보고 있는 앱에서 실제로 도는 SLAM 구성을 보입니다(`viz/core/slam_config.hpp`): `odom` · `slam_status` · `map_surface`를 내는 노드와 그 플러그인, 켜진 bool parameter, 받는 값 · 내는 값과 Hz. 뷰어에 이름을 적어 두지 않습니다. 받는 값 하나를 두고 할 말은 노드나 앱이 이름이 `<노드>: <토픽>`인 diagnostic으로 합니다. 지도를 저장할 때 구멍을 어떻게 채울지(cartographer `fill_holes_3d` · `fill_holes_2d`)도 여기서 고릅니다. SLAM을 나중에 시작하는 앱은 서비스 `planned_nodes`(`Empty` → `String`, `srf/apps/<id>`의 `endpoints` · `services` JSON)를 내고 그 노드들의 parameter 서비스를 대신 답하면, 패널이 "시작 전"으로 보입니다.
+
+웹 플러그인은 `srf_viz::web::VizWebPlugin`입니다. `configure()`는 이 저장소의 `viz/web/www`(`plugins/slam.js`, `slam_config.js`, `navigation.js`, `mapeditor.js`)를 gateway의 정적 폴더에 추가하고, 패널이 호출하는 gateway RPC를 붙입니다 — `nav/navigate_to_pose`, `nav/compute_path_to_pose`, `nav/navigate_through_poses`, `nav/compute_path_through_poses`, `nav/cancel`(navigation)과 `map/load`, `map/save`, `map/delete`, `map/unload`, `map/slam_mode`, `map/image`, `map/image_put`(slam, mapeditor), `slam/config`(slam). 이름과 parameter는 srf-viz 코어가 예전에 제공하던 것과 같으므로, `navigation`을 등록하면 코어 뷰어의 클릭해서 이동하기와 취소(`www/app.js`)가 계속 동작합니다.
 
 각 라이브러리는 해당 srf-viz target과 `srf_nav::srf_nav`가 있는 곳에서만 빌드됩니다. 뷰어 앱은 srf-viz 빌드 안에서 빌드되므로, 앱 뷰어가 직접 `viz/`를 추가합니다 — 여러 번 추가해도 안전합니다:
 

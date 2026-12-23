@@ -14,7 +14,7 @@ namespace srf_nav::viz {
 //                local_plan, goal_status, slam_status; nav/navigate_to_pose, nav/compute_path_to_pose, nav/navigate_through_poses,
 //                nav/compute_path_through_poses, nav/cancel (the nav2 actions of bt_navigator / planner_server)
 //   slam       — /plugins/slam.js; relays map, map_list, map_name, map_status, slam_status, collision_status; map/load, map/save, map/delete, map/unload, map/slam_mode, map/image,
-//                map/image_put (the map_catalog services)
+//                map/image_put (the map_catalog services), slam/config (the SLAM setup running in the app, core/slam_config.hpp)
 //   mapeditor  — /plugins/mapeditor.js; the same map/* RPCs
 // The core viewer (srf-viz www/app.js) also calls nav/* for click-to-go and cancel; with "navigation" registered
 // those work too.

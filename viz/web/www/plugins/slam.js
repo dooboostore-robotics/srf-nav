@@ -1,3 +1,4 @@
+import { drawSlamConfig, saveFill, watchSlamConfig } from './slam_config.js';
 import { button, buttonRow, row, select, setLevel } from './util.js';
 
 export function init(host) {
@@ -150,7 +151,7 @@ export function init(host) {
   const slamButton = button(buttons, 'start SLAM', async () => {
     const target = slamMode === 'mapping' ? 'idle' : 'mapping';
     try {
-      await toTargets('map/slam_mode', { mode: target });
+      await toTargets('map/slam_mode', { mode: target }, (value) => value.ok);
       setLevel(mode, `slam_mode: ${target}`, 'warn');
     } catch (error) {
       setLevel(mode, `slam_mode 실패: ${error.message}`, 'bad');
@@ -279,4 +280,16 @@ export function init(host) {
     updateSlamButton();
   });
   updateCollisionButton();
+
+  const setup = document.createElement('div');
+  let refresh = () => {};
+  const renderFill = saveFill(host, body, () => refresh());
+  body.append(setup);
+  refresh = watchSlamConfig(host, body, (config) => {
+    renderFill(config);
+    drawSlamConfig(setup, config);
+    const waiting = Boolean(config?.nodes.length) && !config.started;  // 노드가 아직 없다: 시작은 그 앱의 단추로
+    slamButton.disabled = waiting;
+    slamButton.title = waiting ? '이 앱은 SLAM 을 아직 띄우지 않았다 — 앱의 [시작] 으로 켠다' : '';
+  });
 }

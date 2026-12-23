@@ -4,7 +4,9 @@
 
 #include "core/map_catalog_model.hpp"
 #include "srf_viz/core/models/diagnostics/device_status.hpp"
+#include "srf_viz/core/bus.hpp"
 #include "srf_viz/tui/app.hpp"
+#include "srf_viz/tui/fill_ask.hpp"
 #include "srf_viz/tui/menus/action_item.hpp"
 #include "srf_viz/tui/menus/info_item.hpp"
 #include "srf_viz/tui/menus/toggle_item.hpp"
@@ -15,12 +17,31 @@ namespace core = srf_viz::core;
 namespace tui = srf_viz::tui;
 
 SlamPage::SlamPage(tui::App& app, MapCatalogModel& model, const core::DeviceStatus& loop)
-    : Menu("SLAM · 지도"), app_(app), model_(model), loop_(loop) {
+    : Menu("SLAM · 지도"), app_(app), model_(model), loop_(loop), reader_(std::make_shared<SlamConfigReader>(app.bus().node().context())) {
   rebuild();
 }
 
 void SlamPage::tick() {
   if (model_.maps() != shown_maps_) rebuild();
+  const std::string robot = app_.bus().robots().label(app_.bus().robots().focus());
+  if (robot != std::exchange(robot_, robot)) config_ = {}, next_ = {};
+  if (std::chrono::steady_clock::now() >= next_) read_config(false);
+}
+
+void SlamPage::read_config(bool fresh) {
+  next_ = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  app_.bus().run([reader = reader_, robot = robot_, fresh] { return reader->read(robot, fresh); }).then(lifetime_.guard(), [this, turn = ++turn_](const core::Result<SlamConfig>& config) {
+    if (turn == turn_ && config) config_ = config.value();
+  });
+}
+
+void SlamPage::set_fill(const std::string& name, const std::string& value) {
+  auto filters = app_.bus().robots().target_filters();
+  auto task = app_.bus().run([&context = app_.bus().node().context(), filters, node = config_.save->node, name, value] { return set_text_parameter(context, filters, node, name, value); });
+  app_.ui().run("채우기", task, lifetime_.guard(), [this](const std::string& failure) {
+    app_.ui().toast(failure.empty() ? "저장할 때 채우기를 바꿨습니다" : "채우기 실패: " + failure, failure.empty() ? core::Tone::Info : core::Tone::Error);
+    read_config(true);
+  });
 }
 
 void SlamPage::rebuild() {
@@ -29,6 +50,24 @@ void SlamPage::rebuild() {
     done(on ? "SLAM 켜기" : "SLAM 끄기", model_.set_mapping(on), on ? "SLAM 을 켰습니다" : "SLAM 을 껐습니다");
   });
   add<tui::ActionItem>("s", "지금 지도 저장", [this] { save(); });
+  const auto fills = [this] { return config_.save && config_.save->faces; };
+  add<tui::ActionItem>("f", tui::LabelFn([this] { return "저장할 때 3D 면 채우기: " + tui::fill_label(config_.save ? config_.save->fill_3d : ""); }), [this] {
+    core::FillChoice fill;
+    fill.read(config_.save->fill_3d, config_.save->initial_3d);
+    tui::ask_fill(app_.ui(), "저장할 때 3D 면 채우기", fill, [this](const std::string& value) { set_fill("fill_holes_3d", value); });
+  }, tui::PredicateFn{}, fills);
+  add<tui::ActionItem>("g", tui::LabelFn([this] { return std::string("저장할 때 2D 지도: ") + (config_.save && config_.save->fill_2d == "surface" ? "3D 면으로 (짐작)" : config_.save && config_.save->fill_2d == "none" ? "본 것만" : "작은 모름만"); }), [this] {
+    const auto choices = fill_2d_choices(*config_.save);
+    std::vector<std::string> labels;
+    std::size_t now = 0;
+    for (std::size_t i = 0; i < choices.size(); ++i) {
+      labels.push_back(choices[i].second + (choices[i].first == "surface" ? " — 안 본 곳을 짐작으로" : ""));
+      if (choices[i].first == config_.save->fill_2d) now = i;
+    }
+    app_.ui().select("저장할 때 2D 지도", labels, [this, choices](std::optional<std::size_t> picked) {
+      if (picked) set_fill("fill_holes_2d", choices[*picked].first);
+    }, now);
+  }, tui::PredicateFn{}, fills);
   add<tui::ActionItem>("u", "지도 내려놓기 (unload)", [this] { done("내려놓기", model_.unload(), "지도를 내려놓았습니다"); });
   shown_maps_ = model_.maps();
   if (shown_maps_.empty()) add<tui::InfoItem>("저장된 지도가 없습니다 (map_list)");
@@ -55,6 +94,14 @@ tui::Lines SlamPage::center_lines() {
   lines.push_back({.text = "충돌 감시", .value = value(model_.collision_status())});
   lines.push_back({""});
   lines.push_back({"지도 " + std::to_string(shown_maps_.size()) + "개 — 고르면 불러오기 · 지우기", core::Tone::Dim});
+  if (!robot_.empty()) {
+    using Kind = SlamConfig::Row::Kind;
+    for (const auto& row : config_.rows()) {
+      if (row.kind == Kind::Node) lines.push_back({""});
+      const auto tone = row.attention ? core::Tone::Warn : row.kind == Kind::Note ? core::Tone::Dim : core::Tone::Normal;
+      lines.push_back({.text = row.left, .tone = tone, .bold = row.kind == Kind::Title || row.kind == Kind::Node, .value = row.right});
+    }
+  }
   return lines;
 }
 
