@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { button, buttonRow, row, setLevel, numberDialog } from './util.js';
 
 // ---- 지도 표시 · 지도 도구 (srf-viz 코어에서 옮겨 왔다) ----
@@ -365,7 +366,7 @@ function draw3dGoal() {
   const top = project3d(x, y, goal.z || 0.5);  // 높이 있는 목표 (3D 탭) 는 그 높이에 점, 바닥까지 기둥
   if (bottom && top) {
     const color = goal.draft ? '#ffb36b' : '#54d18c';  // 아직 안 보낸 목표는 주황
-    if (goal.z || goal.draft) { context3d.fillStyle = '#c9d4e3'; context3d.font = '11px system-ui'; context3d.fillText(`${(goal.z || 0).toFixed(2)} m${goal.draft ? ' · [이동] = 보내기' : ''}`, top.x + 8, top.y + 4); }
+    if (goal.z || goal.draft) { context3d.fillStyle = '#c9d4e3'; context3d.font = '11px system-ui'; context3d.fillText(`${(goal.z || 0).toFixed(2)} m${goal.draft ? ` · ${tr('[Go] sends it')}` : ''}`, top.x + 8, top.y + 4); }
     context3d.strokeStyle = color;
     context3d.lineWidth = 2;
     context3d.beginPath();
@@ -396,10 +397,10 @@ function draw3dGoal() {
 
 function sendGoal(x, y, yaw = 0, preview = false, z = 0) {
   nav.lastGoal = { x, y, yaw, preview, z };
-  host.noteReferenceOnly(preview ? '경로 미리보기' : '목표');
+  host.noteReferenceOnly(preview ? tr('Preview path') : tr('Goal'));
   return host.rpc(preview ? 'nav/compute_path_to_pose' : 'nav/navigate_to_pose', { x, y, yaw, z })
     .then((response) => {
-      if (!response.accepted) throw new Error(response.error || 'goal rejected');
+      if (!response.accepted) throw new Error(response.error || tr('goal rejected'));
       return response;
     })
     .catch((error) => {
@@ -432,18 +433,18 @@ nav.sendDraft = (preview = nav.lastGoal?.preview) => {
   if (nav.mode) nav.onSent();
 };
 nav.sendWaypoints = (preview) => {
-  host.noteReferenceOnly('경유점');
+  host.noteReferenceOnly(tr('Waypoints'));
   return host.rpc(preview ? 'nav/compute_path_through_poses' : 'nav/navigate_through_poses', {
     poses: nav.waypoints.map(({ x, y, yaw }) => ({ x, y, yaw })),
   }).then((response) => {
-    if (!response.accepted) throw new Error(response.error || 'goal rejected');
+    if (!response.accepted) throw new Error(response.error || tr('goal rejected'));
     return response;
   });
 };
 // 취소 · 정지는 대상 모두에게 — 로봇마다 그 로봇의 이동 목표를 모두 (다른 패널 · App 이 보낸 것까지)
 nav.cancel = () => host.rpcTargets('nav/cancel').then((replies) => {
   const failed = replies.filter((reply) => reply.error);
-  if (failed.length) host.toast(`cancel: ${failed.map((reply) => `${host.robotLabel(reply.origin) || 'robot'} ${reply.error.message}`).join(' · ')}`);
+  if (failed.length) host.toast(tr('Cancel failed: %s', failed.map((reply) => `${host.robotLabel(reply.origin) || tr('robot')} ${reply.error.message}`).join(' · ')));
   return { ok: !failed.length, canceled: replies.some((reply) => reply.value?.canceled) };
 });
 
@@ -534,18 +535,18 @@ function addNavigationDisplays(viewerHost) {
 
   for (const name of ['global_costmap/costmap_voxels', 'local_costmap/costmap_voxels']) host.onTopic(name, () => {}, { kind: 21, qos: 'latched' });  // 로봇이 낼 때만 온다 (voxel_layer)
   host.addOverlay({
-    key: 'global_costmap', topics: ['global_costmap/costmap', 'global_costmap/costmap_voxels'], label: 'Global costmap', color: COSTMAP_LEGEND, visible: false, order: 20,
+    key: 'global_costmap', topics: ['global_costmap/costmap', 'global_costmap/costmap_voxels'], label: tr('Global costmap'), color: COSTMAP_LEGEND, visible: false, order: 20,
     draw2d() { host.draw.grid2d('global_costmap/costmap', costmapCanvas, 0.55); },
     draw3d(ctx, info) { host.draw.grid3d('global_costmap/costmap', costmapCanvas, 0.6); drawVoxels3d('global_costmap/costmap_voxels', info); },
   });
   host.addOverlay({
-    key: 'local_costmap', topics: ['local_costmap/costmap', 'local_costmap/costmap_voxels'], label: 'Local costmap', color: COSTMAP_LEGEND, visible: false, order: 21,
+    key: 'local_costmap', topics: ['local_costmap/costmap', 'local_costmap/costmap_voxels'], label: tr('Local costmap'), color: COSTMAP_LEGEND, visible: false, order: 21,
     draw2d() { host.draw.grid2d('local_costmap/costmap', costmapCanvas, 0.6); },
     draw3d(ctx, info) { host.draw.grid3d('local_costmap/costmap', costmapCanvas, 0.7); drawVoxels3d('local_costmap/costmap_voxels', info); },
   });
   // 밝은 지도 위에서도 보이게 굵게 (파랑은 지도 · 셀 선과 묻혔다)
-  host.addOverlay({ key: 'path', topics: ['plan'], label: 'Plan', color: PLAN_COLOR, order: 30, draw2d: in2d(() => drawPath(host.latest('plan'), PLAN_COLOR, 3, true)), draw3d: in3d(() => draw3dPath(host.latest('plan'), PLAN_COLOR, 3)) });
-  host.addOverlay({ key: 'local_plan', topics: ['local_plan'], label: 'Local plan', color: '#54d18c', order: 31, draw2d: in2d(() => drawPath(host.latest('local_plan'), '#54d18c', 1.5)), draw3d: in3d(() => draw3dPath(host.latest('local_plan'), '#54d18c', 1.5)) });
+  host.addOverlay({ key: 'path', topics: ['plan'], label: tr('Plan'), color: PLAN_COLOR, order: 30, draw2d: in2d(() => drawPath(host.latest('plan'), PLAN_COLOR, 3, true)), draw3d: in3d(() => draw3dPath(host.latest('plan'), PLAN_COLOR, 3)) });
+  host.addOverlay({ key: 'local_plan', topics: ['local_plan'], label: tr('Local plan'), color: '#54d18c', order: 31, draw2d: in2d(() => drawPath(host.latest('local_plan'), '#54d18c', 1.5)), draw3d: in3d(() => draw3dPath(host.latest('local_plan'), '#54d18c', 1.5)) });
   host.addOverlay({ order: 50, order3d: 50, draw2d: in2d(() => { drawGoal(); drawWaypoints2d(); }), draw3d: in3d(draw3dWaypoints) });
   host.addOverlay({ order3d: 70, draw3d: in3d(draw3dGoal) });
   // localization 인데 아직 map→odom 이 없다: 위에 안내
@@ -557,7 +558,7 @@ function addNavigationDisplays(viewerHost) {
       if (mode === 'localization' && !host.lookup('map', 'odom')) {
         ctx.fillStyle = 'rgba(255, 179, 107, 0.95)';
         ctx.font = '13px system-ui';
-        ctx.fillText('위치 잡는 중… Initialpose Estimate로 즉시 지정할 수 있습니다', 14, 24);
+        ctx.fillText(tr('Localizing… Set it right away with Initialpose Estimate'), 14, 24);
       }
     },
   });
@@ -565,8 +566,8 @@ function addNavigationDisplays(viewerHost) {
 
 export function init(host) {
   addNavigationDisplays(host);
-  const body = host.addPanel('Navigation', { route: 'targets', routeNote: '목표 · initialpose · 경유점은 ★ 에게만' });
-  const status = row(body, 'goal');
+  const body = host.addPanel(tr('Navigation'), { route: 'targets', routeNote: tr('goals · initialpose · waypoints: only to ★') });
+  const status = row(body, tr('goal'));
   // 대상이 여럿이면 로봇마다 goal 상태 한 줄 — 위 칸은 기준 ★ 것
   const perTarget = document.createElement('div');
   perTarget.className = 'muted';
@@ -593,40 +594,40 @@ export function init(host) {
   // ---- 위치 ----
   const poseTitle = document.createElement('div');
   poseTitle.className = 'muted';
-  poseTitle.textContent = '위치 (Localization)';
+  poseTitle.textContent = tr('Position (localization)');
   body.append(poseTitle);
   const poseRow = buttonRow(body);
-  const poseButton = button(poseRow, 'Initialpose Estimate', () => toggle('pose'));
-  const cancelButton = button(poseRow, '취소 / 정지', async () => {
+  const poseButton = button(poseRow, tr('Initialpose Estimate'), () => toggle('pose'));
+  const cancelButton = button(poseRow, tr('Cancel / stop'), async () => {
     nav.waypoints = [];
     nav.lastGoal = null;  // 목표 표식 (놓아 둔 것 포함) 도 지운다
     const { ok, canceled } = await nav.cancel();
-    setLevel(status, !ok ? '취소를 보내지 못한 로봇이 있다' : canceled ? 'cancel requested' : '가던 목표가 없다', ok ? 'warn' : 'bad');
+    setLevel(status, !ok ? tr('Some robots did not get the cancel') : canceled ? tr('cancel requested') : tr('There is no goal to cancel'), ok ? 'warn' : 'bad');
   }, 'danger');
 
   // ---- 단일 목표 ----
   const singleTitle = document.createElement('div');
   singleTitle.className = 'muted';
-  singleTitle.textContent = '단일 목표 (맵 클릭)';
+  singleTitle.textContent = tr('One goal (click the map)');
   body.append(singleTitle);
   const singleRow = buttonRow(body);
   // 3D 탭에 놓아 둔 목표 (draft) 가 있으면 같은 버튼이 그것을 보낸다 (Enter 는 놓을 때 고른 쪽)
-  const previewButton = button(singleRow, '경로 미리보기', () => (nav.lastGoal?.draft ? nav.sendDraft(true) : toggle('preview')));
-  const moveButton = button(singleRow, '이동', () => (nav.lastGoal?.draft ? nav.sendDraft(false) : toggle('move')), 'primary');
+  const previewButton = button(singleRow, tr('Preview path'), () => (nav.lastGoal?.draft ? nav.sendDraft(true) : toggle('preview')));
+  const moveButton = button(singleRow, tr('Go'), () => (nav.lastGoal?.draft ? nav.sendDraft(false) : toggle('move')), 'primary');
 
   // ---- 멀티 목표 ----
   const multiTitle = document.createElement('div');
   multiTitle.className = 'muted';
-  multiTitle.textContent = '멀티 목표 (웨이포인트)';
+  multiTitle.textContent = tr('Several goals (waypoints)');
   body.append(multiTitle);
   const multiRow = buttonRow(body);
-  const waypointButton = button(multiRow, '웨이포인트 추가', () => toggle('waypoint'));
-  const multiPreview = button(multiRow, '경로 미리보기', () => sendMulti(true));
-  const multiGo = button(multiRow, '이동 시작', () => sendMulti(false), 'primary');
-  const clearButton = button(multiRow, '비우기', async () => {
+  const waypointButton = button(multiRow, tr('Add waypoints'), () => toggle('waypoint'));
+  const multiPreview = button(multiRow, tr('Preview path'), () => sendMulti(true));
+  const multiGo = button(multiRow, tr('Start'), () => sendMulti(false), 'primary');
+  const clearButton = button(multiRow, tr('Clear'), async () => {
     nav.waypoints = [];
     await nav.cancel();
-    setLevel(status, 'waypoints cleared', 'warn');
+    setLevel(status, tr('waypoints cleared'), 'warn');
     updateUi();
   });
   const countLabel = document.createElement('div');
@@ -639,8 +640,8 @@ export function init(host) {
 
   function toggle(next) {
     if (next === 'pose' && slamMode === 'idle') {
-      setLevel(status, '지도를 먼저 load 하세요 (localization) — idle에서는 Initialpose Estimate가 적용되지 않습니다', 'bad');
-      host.toast('SLAM/Map 탭에서 지도를 load 한 뒤 Initialpose Estimate를 쓰세요');
+      setLevel(status, tr('Load a map first (localization). Initialpose Estimate does nothing while idle'), 'bad');
+      host.toast(tr('Load a map in the SLAM / Map panel first, then use Initialpose Estimate'));
       mode = '';
       disarm();
       updateUi();
@@ -656,16 +657,16 @@ export function init(host) {
   async function sendMulti(preview) {
     const count = nav.waypoints.length;
     if (count === 0) {
-      setLevel(status, '웨이포인트가 없다 — [웨이포인트 추가] 후 맵을 클릭', 'warn');
+      setLevel(status, tr('No waypoints. Click the map after [Add waypoints]'), 'warn');
       return;
     }
     if (slamMode !== 'localization') {
-      setLevel(status, '지도를 먼저 load 하세요 (localization)', 'warn');
+      setLevel(status, tr('Load a map first (localization)'), 'warn');
       return;
     }
     try {
       await nav.sendWaypoints(preview);
-      setLevel(status, preview ? `미리보기 ${count}개 (주행 안 함)` : `이동 시작: ${count}개`,
+      setLevel(status, preview ? tr('Preview of %s waypoints (the robot stays)', count) : tr('Started with %s waypoints', count),
                preview ? 'warn' : 'ok');
     } catch (error) {
       setLevel(status, `navigation: ${error.message}`, 'bad');
@@ -683,17 +684,17 @@ export function init(host) {
     clearButton.disabled = count === 0;
 
     if (mode === 'pose') {
-      hint.textContent = '맵을 누른 채 드래그 = 로봇 위치 + 방향 (1회) · 3D 탭에서도 같다';
+      hint.textContent = tr('Press and drag on the map: robot position + direction (once) · also in the 3D view');
     } else if (mode === 'preview') {
-      hint.textContent = '맵을 클릭 = 경로만 계산해 표시 (로봇 안 움직임) · 3D 탭: 누르고 끌기 = 지금 높이에 놓기 + 방향, 표식 끌기 = 옮기기 (Shift 높이 · Ctrl 방향), [이동] 한 번 더 (Enter) = 보내기';
+      hint.textContent = `${tr('Click the map: only plans and draws the path (the robot stays)')} · ${tr('3D view: press and drag puts the goal at the current height + direction, drag the marker to move it (Shift height · Ctrl direction), [Go] once more (Enter) sends it')}`;
     } else if (mode === 'move') {
-      hint.textContent = '맵을 클릭 = 그 목표로 이동 시작 · 3D 탭: 누르고 끌기 = 지금 높이에 놓기 + 방향, 표식 끌기 = 옮기기 (Shift 높이 · Ctrl 방향), [이동] 한 번 더 (Enter) = 보내기';
+      hint.textContent = `${tr('Click the map: goes to that goal')} · ${tr('3D view: press and drag puts the goal at the current height + direction, drag the marker to move it (Shift height · Ctrl direction), [Go] once more (Enter) sends it')}`;
     } else if (mode === 'waypoint') {
-      hint.textContent = '맵 클릭 = 웨이포인트 추가 · 드래그 = 방향 · Backspace = 마지막 취소';
+      hint.textContent = tr('Click the map: adds a waypoint · drag: direction · Backspace: removes the last one');
     } else {
-      hint.textContent = '모드를 고르세요: 위치 / 단일(미리보기·이동) / 멀티(웨이포인트)';
+      hint.textContent = tr('Choose a mode: position / one goal (preview · go) / several goals (waypoints)');
     }
-    countLabel.textContent = `웨이포인트: ${count}개` +
+    countLabel.textContent = tr('Waypoints: %s', count) +
       (slamMode === 'localization' ? '' : ` · SLAM: ${slamMode}`);
   }
 
@@ -737,7 +738,7 @@ export function init(host) {
     const field = document.createElement('button');
     field.type = 'button';
     field.className = 'value-button';
-    field.title = '클릭해서 수정';
+    field.title = tr('Click to change it');
     let current = Number(value);
     let edited = false;
     const render = () => {
@@ -790,20 +791,20 @@ export function init(host) {
       const results = [...(global.results || []), ...(local.results || [])];
       const failed = results.find((item) => !item.successful);
       if (failed) {
-        setLevel(status, `costmap 실패: ${failed.reason}`, 'bad');
+        setLevel(status, tr('costmap not changed: %s', failed.reason), 'bad');
         return;
       }
-      setLevel(status, 'costmap applied', 'ok');
+      setLevel(status, tr('costmap changed'), 'ok');
       costmapState.textContent =
         `g ${globalInflation.value} m / ${globalScaling.value} · ` +
         `l ${localInflation.value} m / ${localScaling.value} / ` +
         `${localWidth.value}x${localHeight.value} m`;
     } catch (error) {
-      setLevel(status, `costmap 실패: ${error.message}`, 'bad');
+      setLevel(status, tr('costmap not changed: %s', error.message), 'bad');
     }
   }
 
-  button(costmapRow, 'Apply costmap', applyCostmap, 'primary');
+  button(costmapRow, tr('Apply costmap'), applyCostmap, 'primary');
   body.append(costmapState);
 
   (async () => {
@@ -822,7 +823,7 @@ export function init(host) {
       assign(localWidth, local.values, 'width');
       assign(localHeight, local.values, 'height');
     } catch (error) {
-      setLevel(status, `costmap 값 읽기 실패: ${error.message}`, 'warn');
+      setLevel(status, tr('cannot read the costmap values: %s', error.message), 'warn');
     }
   })();
 
@@ -832,23 +833,23 @@ export function init(host) {
     const list = async (node) => {
       const { loaded = [], available = [] } = await host.rpc('nav/list_plugins', { node });
       const all = available.map((item) => String(item.type).split('::').pop()).join(', ');
-      return { loaded, tail: all ? ` · 쓸 수 있는: ${all}` : '' };
+      return { loaded, tail: all ? ` · ${tr('available: %s', all)}` : '' };
     };
     try {
       const { loaded, tail } = await list('planner_server');
       // planner_id 를 비운 목표는 이름 순 첫 플러그인 (planner_server: std::map 의 begin = loaded 첫째)
       const first = loaded[0];
       plannerRow.textContent = first
-        ? `${first.id} (${first.description}) — 목록: ${loaded.map((item) => item.id).join(', ')}${tail}`
+        ? `${first.id} (${tr(first.description)}) · ${tr('all: %s', loaded.map((item) => item.id).join(', '))}${tail}`
         : '-';
     } catch (error) {
-      plannerRow.textContent = `읽기 실패: ${error.message}`;
+      plannerRow.textContent = tr('cannot read: %s', error.message);
     }
     try {
       const { loaded, tail } = await list('controller_server');
-      controllerRow.textContent = loaded.length ? loaded.map((item) => `${item.id}: ${item.description}`).join(', ') + tail : '-';
+      controllerRow.textContent = loaded.length ? loaded.map((item) => `${item.id}: ${tr(item.description)}`).join(', ') + tail : '-';
     } catch (error) {
-      controllerRow.textContent = `읽기 실패: ${error.message}`;
+      controllerRow.textContent = tr('cannot read: %s', error.message);
     }
   })();
 

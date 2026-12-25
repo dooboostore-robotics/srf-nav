@@ -1,14 +1,15 @@
+import { tr } from '../i18n.js';
 import { drawSlamConfig, saveFill, watchSlamConfig } from './slam_config.js';
 import { button, buttonRow, row, select, setLevel } from './util.js';
 
 export function init(host) {
   // SLAM 시작/정지 · load · unload · 충돌 토글 = 대상 모두에게, save · delete · 지도 복사 = 기준 ★ 에게만
-  const body = host.addPanel('SLAM / Map', { route: 'targets', routeNote: 'save · delete · 복사는 ★ 에게만' });
+  const body = host.addPanel(tr('SLAM / Map'), { route: 'targets', routeNote: tr('save · delete · copy: only to ★') });
   let lastLoadedToast = '';
   const mode = row(body, 'SLAM');
-  const loadedName = row(body, 'loaded map');
-  const mapStatus = row(body, 'map');
-  const collision = row(body, 'collision');
+  const loadedName = row(body, tr('loaded map'));
+  const mapStatus = row(body, tr('map'));
+  const collision = row(body, tr('collision monitor'));
   // 대상이 여럿이면 로봇마다 한 줄 (SLAM 상태 · 불러온 지도) — 위 칸들은 기준 ★ 것
   const perTarget = document.createElement('div');
   perTarget.className = 'muted';
@@ -28,17 +29,17 @@ export function init(host) {
   const toTargets = async (method, params, ok = () => true) => {
     const replies = await host.rpcTargets(method, params);
     const failed = replies.filter((reply) => reply.error || !ok(reply.value));
-    if (failed.length) throw new Error(failed.map((reply) => `${host.robotLabel(reply.origin) || 'robot'}: ${reply.error?.message || JSON.stringify(reply.value)}`).join(' · '));
+    if (failed.length) throw new Error(failed.map((reply) => `${host.robotLabel(reply.origin) || tr('robot')}: ${reply.error?.message || JSON.stringify(reply.value)}`).join(' · '));
     return replies;
   };
 
   const mapRow = document.createElement('div');
   mapRow.className = 'field';
   const mapLabel = document.createElement('label');
-  mapLabel.textContent = 'map';
+  mapLabel.textContent = tr('Map');
   const mapSelect = document.createElement('select');
   mapRow.append(mapLabel, mapSelect);
-  mapSelect.title = '이름 · origin/id — origin: 처음 만든 지도 (안 바뀐다), id: 고칠 때마다 새로';
+  mapSelect.title = tr('name · origin/id. origin: the map it was first made as (never changes), id: new at every change');
   body.append(mapRow);
   // map 목록 = 지금 고른 로봇 것만. 다른 로봇의 지도는 아래 "import" 로 이 로봇에 한 벌 복사해 온다
   const mapLists = new Map();  // 로봇 꼬리표 → 지도 이름들 (그 로봇의 map_list) — import 팝업이 쓴다
@@ -53,13 +54,13 @@ export function init(host) {
   const robotTag = (origin) => host.robotLabel?.(origin) || origin;
   function renderMapList() {
     const current = mapSelect.value;
-    mapSelect.replaceChildren(new Option('(select map)', ''));
+    mapSelect.replaceChildren(new Option(tr('(select a map)'), ''));
     for (const name of mapLists.get(focusTag()) ?? mapLists.get('') ?? []) mapSelect.append(new Option(name + idText(focusTag(), name), name));
     if ([...mapSelect.options].some((option) => option.value === current)) mapSelect.value = current;
   }
   mapSelect.addEventListener('change', () => {
     if (mapSelect.value) {
-      host.toast(`map 선택: ${mapSelect.value} — load를 눌러 적용`);
+      host.toast(tr('%s chosen. Press Load to use it', mapSelect.value));
     }
   });
 
@@ -67,21 +68,21 @@ export function init(host) {
   function importMap() {
     const here = focusTag();
     const others = (host.robots?.() ?? []).filter((robot) => robot.origin !== here);
-    if (!here && manyRobots()) { host.toast('지도를 받을 로봇을 먼저 고른다 (위 "로봇")'); return; }
-    if (!others.length) { host.toast('가져올 다른 로봇이 없다'); return; }
+    if (!here && manyRobots()) { host.toast(tr('Choose the robot that gets the map first ("Robot" above)')); return; }
+    if (!others.length) { host.toast(tr('There is no other robot to copy from')); return; }
     const overlay = document.createElement('div');
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;display:flex;align-items:center;justify-content:center';
     const box = document.createElement('div');
     box.style.cssText = 'background:var(--panel,#10151d);border:1px solid var(--line,#2a3342);border-radius:8px;padding:16px;width:min(380px,92vw);display:grid;gap:10px;color:inherit';
     const field = (label, node) => { const f = document.createElement('div'); f.className = 'field'; const l = document.createElement('label'); l.textContent = label; f.append(l, node); box.append(f); return node; };
     const title = document.createElement('div');
-    title.textContent = `다른 로봇의 지도를 ${robotTag(here)} 로 복사`;
+    title.textContent = tr('Copy a map of another robot to %s', robotTag(here));
     title.style.fontWeight = '600';
     box.append(title);
-    const robotPick = field('로봇', document.createElement('select'));
+    const robotPick = field(tr('Robot'), document.createElement('select'));
     for (const robot of others) robotPick.append(new Option(robotTag(robot.origin), robot.origin));
-    const mapPick = field('지도', document.createElement('select'));
-    const nameInput = field('저장 이름', document.createElement('input'));
+    const mapPick = field(tr('Map'), document.createElement('select'));
+    const nameInput = field(tr('Save as'), document.createElement('input'));
     const status = document.createElement('div');
     status.className = 'muted';
     box.append(status);
@@ -97,7 +98,7 @@ export function init(host) {
     };
     const fill = () => {
       mapPick.replaceChildren(...(mapLists.get(robotPick.value) ?? []).map((name) => new Option(name + idText(robotPick.value, name), name)));
-      status.textContent = mapPick.options.length ? '' : '그 로봇에 지도가 없다';
+      status.textContent = mapPick.options.length ? '' : tr('That robot has no maps');
       suggest();
     };
     robotPick.addEventListener('change', fill);
@@ -107,13 +108,13 @@ export function init(host) {
     const close = () => overlay.remove();
     const copy = async (use) => {
       const as = nameInput.value.trim();
-      if (!mapPick.value) { status.textContent = '복사할 지도를 고른다'; return; }
-      if (!as || /[\\/]/.test(as)) { status.textContent = '저장 이름이 없거나 / 가 들어 있다'; return; }
-      if ((mapLists.get(here) ?? mapLists.get('') ?? []).includes(as) && !window.confirm(`"${as}" 가 이미 있다. 덮어쓸까?`)) return;
+      if (!mapPick.value) { status.textContent = tr('Choose a map to copy'); return; }
+      if (!as || /[\\/]/.test(as)) { status.textContent = tr('The name is empty or has a / in it'); return; }
+      if ((mapLists.get(here) ?? mapLists.get('') ?? []).includes(as) && !window.confirm(tr('"%s" is already there. Overwrite it?', as))) return;
       for (const node of actions.querySelectorAll('button')) node.disabled = true;
-      status.textContent = '복사하는 중 ... (큰 지도는 시간이 걸린다)';
+      status.textContent = tr('Copying… (a large map takes a while)');
       try {
-        host.noteReferenceOnly('지도 복사');
+        host.noteReferenceOnly(tr('Copy the map'));
         const copied = await host.rpc('map/copy', { from: robotPick.value, name: mapPick.value, as }, 3600000);  // 답이 없는 로봇은 게이트웨이가 알린다: 큰 지도 · 느린 와이파이를 여기서 끊지 않는다
         if (!copied.ok) throw new Error(copied.message || '');
         // 복사한 지도를 목록에서 골라 둔다 — "복사하고 사용" 이면 바로 load
@@ -121,18 +122,18 @@ export function init(host) {
         mapSelect.value = as;
         if (use) {
           const response = await host.rpc('map/load', { name: as });
-          if (response.result !== 0) throw new Error(`load 실패 (${response.result})`);
+          if (response.result !== 0) throw new Error(tr('not loaded (%s)', response.result));
         }
-        host.toast(`${robotTag(robotPick.value)} 의 ${mapPick.value} → "${as}" ${use ? '복사하고 불러왔다' : '복사했다 — load 를 누르면 쓴다'}`);
+        host.toast(`${robotTag(robotPick.value)} · ${mapPick.value} → "${as}": ${use ? tr('copied and loaded') : tr('copied. Press Load to use it')}`);
         close();
       } catch (error) {
-        status.textContent = `실패: ${error.message}`;
+        status.textContent = tr('failed: %s', error.message);
         for (const node of actions.querySelectorAll('button')) node.disabled = false;
       }
     };
-    button(actions, '복사하고 사용', () => copy(true), 'primary');
-    button(actions, '복사만', () => copy(false));
-    button(actions, '취소', close);
+    button(actions, tr('Copy and use'), () => copy(true), 'primary');
+    button(actions, tr('Copy only'), () => copy(false));
+    button(actions, tr('Cancel'), close);
     overlay.addEventListener('pointerdown', (event) => { if (event.target === overlay) close(); });
     overlay.append(box);
     document.body.append(overlay);
@@ -140,7 +141,7 @@ export function init(host) {
 
   // 지도 칸 바로 아래: 다른 로봇의 지도를 이 로봇으로 복사해 온다 (로봇이 여럿일 때만)
   const importRow = buttonRow(body);
-  const importButton = button(importRow, '다른 로봇에서 지도 복사해 오기', () => importMap());
+  const importButton = button(importRow, tr('Copy a map from another robot'), () => importMap());
   importButton.style.width = '100%';
   const syncImport = () => { importRow.hidden = !manyRobots(); };
   syncImport();
@@ -148,73 +149,74 @@ export function init(host) {
   const buttons = buttonRow(body);
   let slamMode = 'idle';
   let loadedMap = '';
-  const slamButton = button(buttons, 'start SLAM', async () => {
+  const slamButton = button(buttons, tr('Start SLAM'), async () => {
     const target = slamMode === 'mapping' ? 'idle' : 'mapping';
     try {
       await toTargets('map/slam_mode', { mode: target }, (value) => value.ok);
       setLevel(mode, `slam_mode: ${target}`, 'warn');
     } catch (error) {
-      setLevel(mode, `slam_mode 실패: ${error.message}`, 'bad');
+      setLevel(mode, tr('slam_mode not changed: %s', error.message), 'bad');
     }
   });
   function updateSlamButton() {
     const running = slamMode === 'mapping';
-    slamButton.textContent = running ? 'stop SLAM' : 'start SLAM';
+    slamButton.textContent = running ? tr('Stop SLAM') : tr('Start SLAM');
     slamButton.className = running ? 'danger' : '';
   }
-  button(buttons, 'load', async () => {
-    if (!mapSelect.value) { host.toast('map을 고른다'); return; }
+  button(buttons, tr('Load'), async () => {
+    if (!mapSelect.value) { host.toast(tr('Choose a map')); return; }
     const name = mapSelect.value;
     try {
       await toTargets('map/load', { name }, (value) => value.result === 0);
     } catch (error) {
-      setLevel(mapStatus, `load 실패: ${error.message}`, 'bad');
+      setLevel(mapStatus, tr('not loaded: %s', error.message), 'bad');
     }
   });
-  button(buttons, 'unload', async () => {
+  button(buttons, tr('Unload'), async () => {
     try {
       await toTargets('map/unload', {});
     } catch (error) {
-      setLevel(mapStatus, `unload 실패: ${error.message}`, 'bad');
+      setLevel(mapStatus, tr('not unloaded: %s', error.message), 'bad');
     }
   });
   // 저장/삭제는 로봇 링크가 잠깐 끊겨도 유실되지 않게 몇 번 재시도한다.
+  const failed = (kind, name) => (kind === 'save' ? tr('not saved: %s', name) : tr('not deleted: %s', name));
   async function sendPending(kind, name) {
     const method = kind === 'save' ? 'map/save' : 'map/delete';
-    host.noteReferenceOnly(kind === 'save' ? '지도 저장' : '지도 삭제');
-    setLevel(mapStatus, kind === 'save' ? `saving ${name} ...` : `deleting ${name} ...`, 'warn');
+    host.noteReferenceOnly(kind === 'save' ? tr('Save the map') : tr('Delete the map'));
+    setLevel(mapStatus, kind === 'save' ? tr('saving %s…', name) : tr('deleting %s…', name), 'warn');
     for (let tries = 1; tries <= 3; tries += 1) {
       try {
         const response = await host.rpc(method, { name });
         if (response.result) {
-          if (response.message) setLevel(mapStatus, `saved ${name} — ${response.message}`, 'warn');
+          if (response.message) setLevel(mapStatus, tr('saved: %s · %s', name, response.message), 'warn');
           return;
         }
       } catch (error) {
         if (tries === 3) {
-          setLevel(mapStatus, `${kind} 실패: ${name} (${error.message})`, 'bad');
+          setLevel(mapStatus, `${failed(kind, name)} (${error.message})`, 'bad');
           return;
         }
       }
       if (tries < 3) await new Promise((resolve) => setTimeout(resolve, 1000));
     }
-    setLevel(mapStatus, `${kind} 실패: ${name}`, 'bad');
+    setLevel(mapStatus, failed(kind, name), 'bad');
   }
-  button(buttons, 'save', () => {
-    const name = window.prompt('map 이름', `map_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}`);
+  button(buttons, tr('Save'), () => {
+    const name = window.prompt(tr('Name of the map'), `map_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}`);
     if (name) sendPending('save', name.trim());
   });
-  button(buttons, 'delete', () => {
+  button(buttons, tr('Delete'), () => {
     const name = mapSelect.value;
     if (!name) {
-      host.toast('삭제할 map을 먼저 고른다');
+      host.toast(tr('Choose the map to delete first'));
       return;
     }
-    if (!window.confirm(`map "${name}" 을(를) 삭제할까?`)) return;
+    if (!window.confirm(tr('Delete %s?', name))) return;
     sendPending('delete', name);
   }, 'danger');
   let collisionEnabled = true;
-  const collisionButton = button(buttons, 'collision ON', async () => {
+  const collisionButton = button(buttons, tr('Collision monitor on'), async () => {
     const next = !collisionEnabled;
     try {
       await toTargets('params/set', { node: 'collision_monitor', parameters: { enabled: next } },
@@ -222,23 +224,23 @@ export function init(host) {
       collisionEnabled = next;
       updateCollisionButton();
     } catch (error) {
-      setLevel(collision, `collision 실패: ${error.message}`, 'bad');
+      setLevel(collision, tr('collision monitor not changed: %s', error.message), 'bad');
     }
   }, 'primary');
   function updateCollisionButton() {
-    collisionButton.textContent = collisionEnabled ? 'collision ON' : 'collision OFF';
+    collisionButton.textContent = collisionEnabled ? tr('Collision monitor on') : tr('Collision monitor off');
     collisionButton.className = collisionEnabled ? 'primary' : 'danger';
   }
 
   host.onTopic('slam_status', (message) => {
     slamMode = message.data || 'idle';
     setLevel(mode, slamMode, slamMode === 'mapping' ? 'ok' : '');
-    updateSlamButton();  // 이미 매핑 중이면 버튼이 'stop SLAM'으로 보여야 한다
+    updateSlamButton();  // 이미 매핑 중이면 버튼이 Stop SLAM 으로 보여야 한다
   });
   host.onTopic('map_name', (message) => {
     const name = String(message.data || '');
     loadedMap = name;
-    setLevel(loadedName, name ? name + idLong(focusTag(), name) : '(없음)', name ? 'ok' : '');
+    setLevel(loadedName, name ? name + idLong(focusTag(), name) : tr('(none)'), name ? 'ok' : '');
     mapSelect.value = name;
   });
   host.onTopic('map_status', (message) => {
@@ -268,7 +270,7 @@ export function init(host) {
     if (match) {
       collisionEnabled = match[1] === '1';
       updateCollisionButton();
-      setLevel(collision, collisionEnabled ? 'ON' : 'OFF', collisionEnabled ? 'ok' : 'warn');
+      setLevel(collision, collisionEnabled ? tr('on') : tr('off'), collisionEnabled ? 'ok' : 'warn');
     } else {
       setLevel(collision, message.data || '-');
     }
@@ -291,6 +293,6 @@ export function init(host) {
     drawSlamConfig(setup, config);
     const waiting = Boolean(config?.nodes.length) && !config.started;  // 노드가 아직 없다: 시작은 그 앱의 단추로
     slamButton.disabled = waiting;
-    slamButton.title = waiting ? '이 앱은 SLAM 을 아직 띄우지 않았다 — 앱의 [시작] 으로 켠다' : '';
+    slamButton.title = waiting ? tr('This app has not started SLAM yet. Start it with [Start] of the app') : '';
   });
 }

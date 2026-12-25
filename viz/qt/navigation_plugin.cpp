@@ -28,6 +28,7 @@
 #include "srf_engine/math.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/qos.hpp"
+#include "srf_viz/core/i18n.hpp"
 #include "srf_viz/qt/key_bindings.hpp"
 #include "srf_viz/qt/map_view.hpp"
 #include "srf_viz/qt/scene_view.hpp"
@@ -56,13 +57,13 @@ struct NavigationPlugin::Actions {
   bool navigate_to_pose(const srf_engine::msgs::PoseStamped& goal, std::string& error) {
     try {
       if (!nav_client.send_goal(NavigateToPoseGoal{goal, ""})->accepted()) {  // 가던 목표 (경유점 포함) 는 bt_navigator 가 새것으로 바꾼다
-        error = "navigate_to_pose goal이 거부됐다";
+        error = srf_viz::tr("navigate_to_pose rejected the goal");
         return false;
       }
       error.clear();
       return true;
     } catch (const std::exception& exception) {
-      error = exception.what();
+      error = srf_engine::i18n::local_message(exception);
       return false;
     }
   }
@@ -71,50 +72,50 @@ struct NavigationPlugin::Actions {
     try {
       const auto handle = path_client.send_goal(ComputePathToPoseGoal{goal, {}, "", false});
       if (!handle->accepted()) {
-        error = "compute_path_to_pose goal이 거부됐다";
+        error = srf_viz::tr("compute_path_to_pose rejected the goal");
         return false;
       }
       error.clear();
       return true;
     } catch (const std::exception& exception) {
-      error = exception.what();
+      error = srf_engine::i18n::local_message(exception);
       return false;
     }
   }
 
   bool navigate_through_poses(const std::vector<srf_engine::msgs::PoseStamped>& goals, std::string& error) {
     if (goals.empty()) {
-      error = "웨이포인트가 없다";
+      error = srf_viz::tr("No waypoints");
       return false;
     }
     try {
       if (!through_client.send_goal(NavigateThroughPosesGoal{goals, ""})->accepted()) {
-        error = "navigate_through_poses goal이 거부됐다";
+        error = srf_viz::tr("navigate_through_poses rejected the goal");
         return false;
       }
       error.clear();
       return true;
     } catch (const std::exception& exception) {
-      error = exception.what();
+      error = srf_engine::i18n::local_message(exception);
       return false;
     }
   }
 
   bool compute_path_through_poses(const std::vector<srf_engine::msgs::PoseStamped>& goals, std::string& error) {
     if (goals.empty()) {
-      error = "웨이포인트가 없다";
+      error = srf_viz::tr("No waypoints");
       return false;
     }
     try {
       const auto handle = path_through_client.send_goal(ComputePathThroughPosesGoal{goals, {}, "", false});
       if (!handle->accepted()) {
-        error = "compute_path_through_poses goal이 거부됐다";
+        error = srf_viz::tr("compute_path_through_poses rejected the goal");
         return false;
       }
       error.clear();
       return true;
     } catch (const std::exception& exception) {
-      error = exception.what();
+      error = srf_engine::i18n::local_message(exception);
       return false;
     }
   }
@@ -128,7 +129,7 @@ struct NavigationPlugin::Actions {
         const bool single = nav_client.cancel_all_goals(to);
         canceled = through_client.cancel_all_goals(to) || single || canceled;
       } catch (const std::exception& exception) {
-        error += (error.empty() ? "" : " · ") + srf_engine::net::to_string(to) + " " + exception.what();
+        error += (error.empty() ? "" : " · ") + srf_engine::net::to_string(to) + " " + srf_engine::i18n::local_message(exception);
       }
     }
     return canceled;
@@ -141,7 +142,7 @@ struct NavigationPlugin::Actions {
 };
 
 NavigationPlugin::NavigationPlugin()
-    : VizPlugin({"navigation", "Navigation", "1.0", {"slam_status", "map_status", "tf"}}) {}
+    : VizPlugin({"navigation", srf_viz::i18n::tr_later("Navigation"), "1.0", {"slam_status", "map_status", "tf"}}) {}
 NavigationPlugin::~NavigationPlugin() { shutdown(); }
 
 void NavigationPlugin::initialize(VizHost& host) {
@@ -151,10 +152,10 @@ void NavigationPlugin::initialize(VizHost& host) {
   host_ = &host;
   register_codecs();  // goals go to a robot over the peer network
   actions_ = std::make_unique<Actions>(host.model().node().context());
-  dock_ = new QDockWidget("Navigation", &host.window());
+  dock_ = new QDockWidget(srf_viz::i18n::tr_later("Navigation"), &host.window());
   dock_->setObjectName("navigationDock");
   dock_->setProperty("srfRoute", "targets");  // 패널 머리 줄: 취소 / 정지는 대상 모두
-  dock_->setProperty("srfRouteNote", "목표 · initialpose · 경유점은 ★ 에게만");
+  dock_->setProperty("srfRouteNote", QObject::tr("goals · initialpose · waypoints: only to ★"));
   dock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
   dock_->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable |
                      QDockWidget::DockWidgetClosable);
@@ -171,14 +172,14 @@ void NavigationPlugin::initialize(VizHost& host) {
   };
 
   // ---- 위치 ----
-  section(0, "위치 (Localization)");
-  pose_button_ = new QPushButton("Initialpose Estimate", panel);
-  auto* cancel = new QPushButton("취소 / 정지", panel);
+  section(0, QObject::tr("Position (localization)"));
+  pose_button_ = new QPushButton(QObject::tr("Initialpose Estimate"), panel);
+  auto* cancel = new QPushButton(QObject::tr("Cancel / stop"), panel);
   grid->addWidget(pose_button_, 1, 0, 1, 2);
   grid->addWidget(cancel, 1, 2, 1, 2);
   connect(pose_button_, &QPushButton::clicked, this, [this] {
     if (active_tool_ != "initialpose" && slam_status_text() == "idle") {  // web 과 같다: 켜기 전에 막는다
-      status_->setText("지도를 먼저 load 하세요 (localization) — idle에서는 Initialpose Estimate가 적용되지 않습니다");
+      status_->setText(QObject::tr("Load a map first (localization). Initialpose Estimate does nothing while idle"));
       set_tool("");
       return;
     }
@@ -193,14 +194,14 @@ void NavigationPlugin::initialize(VizHost& host) {
     host_->model().publish_cmd_vel(0.0, 0.0);  // 정지는 대상 모두에게
     host_->scene().set_goal(std::nullopt);  // 목표 표식 (놓아 둔 것 포함) 도 지운다
     host_->map_view().set_goal(std::nullopt);
-    status_->setText(!error.empty() ? QString::fromStdString(error) : canceled ? "cancel requested" : "가던 목표가 없다");
+    status_->setText(!error.empty() ? QString::fromStdString(error) : canceled ? QObject::tr("cancel requested") : QObject::tr("There is no goal to cancel"));
     update_buttons();
   });
 
   // ---- 단일 목표 ----
-  section(2, "단일 목표 (맵 클릭)");
-  preview_button_ = new QPushButton("경로 미리보기", panel);
-  move_button_ = new QPushButton("이동", panel);
+  section(2, QObject::tr("One goal (click the map)"));
+  preview_button_ = new QPushButton(QObject::tr("Preview path"), panel);
+  move_button_ = new QPushButton(QObject::tr("Go"), panel);
   grid->addWidget(preview_button_, 3, 0, 1, 2);
   grid->addWidget(move_button_, 3, 2, 1, 2);
   // 3D 탭에 놓아 둔 목표 (draft: 누르고 끌기 = 놓기 + 방향, 표식 끌기 = 옮기기 · Shift 높이 · Ctrl 방향) 가 있으면 같은 버튼이 그것을 보낸다
@@ -216,11 +217,11 @@ void NavigationPlugin::initialize(VizHost& host) {
   connect(move_button_, &QPushButton::clicked, this, [single] { single(false); });
 
   // ---- 멀티 목표 ----
-  section(4, "멀티 목표 (웨이포인트)");
-  multi_button_ = new QPushButton("웨이포인트 추가", panel);
-  clear_button_ = new QPushButton("비우기", panel);
-  multi_preview_button_ = new QPushButton("경로 미리보기", panel);
-  multi_go_button_ = new QPushButton("이동 시작", panel);
+  section(4, QObject::tr("Several goals (waypoints)"));
+  multi_button_ = new QPushButton(QObject::tr("Add waypoints"), panel);
+  clear_button_ = new QPushButton(QObject::tr("Clear"), panel);
+  multi_preview_button_ = new QPushButton(QObject::tr("Preview path"), panel);
+  multi_go_button_ = new QPushButton(QObject::tr("Start"), panel);
   grid->addWidget(multi_button_, 5, 0, 1, 2);
   grid->addWidget(clear_button_, 5, 2, 1, 2);
   grid->addWidget(multi_preview_button_, 6, 0, 1, 2);
@@ -235,11 +236,11 @@ void NavigationPlugin::initialize(VizHost& host) {
     update_multi_label();
     std::string error;
     actions_->cancel_navigation(host_->model().target_filters(), error);
-    status_->setText(error.empty() ? "waypoints cleared" : QString::fromStdString(error));
+    status_->setText(error.empty() ? QObject::tr("waypoints cleared") : QString::fromStdString(error));
     update_buttons();
   });
 
-  multi_label_ = new QLabel("웨이포인트: 0개", panel);
+  multi_label_ = new QLabel(QObject::tr("Waypoints: %1").arg(0), panel);
   multi_label_->setWordWrap(true);
   grid->addWidget(multi_label_, 7, 0, 1, 4);
 
@@ -271,7 +272,7 @@ void NavigationPlugin::initialize(VizHost& host) {
   local_scaling_ = add_spin(12, 2, "l scale", 3.0, 0.5, 10.0, 0.5);
   local_width_ = add_spin(13, 0, "l width (m)", 4.0, 1.0, 20.0, 0.5);
   local_height_ = add_spin(13, 2, "l height (m)", 4.0, 1.0, 20.0, 0.5);
-  costmap_apply_ = new QPushButton("Apply costmap", panel);
+  costmap_apply_ = new QPushButton(QObject::tr("Apply costmap"), panel);
   grid->addWidget(costmap_apply_, 14, 0, 1, 4);
   connect(costmap_apply_, &QPushButton::clicked, this, [this] { apply_costmap_params(); });
   costmap_label_ = new QLabel("-", panel);
@@ -302,7 +303,7 @@ void NavigationPlugin::initialize(VizHost& host) {
     font.setPixelSize(13);
     painter.setFont(font);
     painter.setPen(QColor(255, 179, 107, 242));
-    painter.drawText(QPointF(14, 24), "위치 잡는 중… Initialpose Estimate로 즉시 지정할 수 있습니다");
+    painter.drawText(QPointF(14, 24), QObject::tr("Localizing… Set it right away with Initialpose Estimate"));
   });
   qApp->installEventFilter(this);
   active_ = true;
@@ -333,14 +334,14 @@ void NavigationPlugin::update_hint() {
     return;
   }
   if (active_tool_ == "initialpose") {
-    hint_->setText("맵을 누른 채 드래그 = 로봇 위치 + 방향 (1회) · 3D 탭에서도 같다");
+    hint_->setText(QObject::tr("Press and drag on the map: robot position + direction (once) · also in the 3D view"));
   } else if (active_tool_ == "goal") {
-    hint_->setText(QString(single_preview_ ? "맵을 클릭 = 경로만 계산해 표시 (로봇 안 움직임)" : "맵을 클릭 = 그 목표로 이동 시작") +
-                   " · 3D 탭: 누르고 끌기 = 지금 높이에 놓기 + 방향, 표식 끌기 = 옮기기 (Shift 높이 · Ctrl 방향), [이동] 한 번 더 (Enter) = 보내기");
+    hint_->setText((single_preview_ ? QObject::tr("Click the map: only plans and draws the path (the robot stays)") : QObject::tr("Click the map: goes to that goal")) +
+                   " · " + QObject::tr("3D view: press and drag puts the goal at the current height + direction, drag the marker to move it (Shift height · Ctrl direction), [Go] once more (Enter) sends it"));
   } else if (active_tool_ == "multi") {
-    hint_->setText("맵 클릭 = 웨이포인트 추가 · 드래그 = 방향 · Backspace = 마지막 취소");
+    hint_->setText(QObject::tr("Click the map: adds a waypoint · drag: direction · Backspace: removes the last one"));
   } else {
-    hint_->setText("모드를 고르세요: 위치 / 단일(미리보기·이동) / 멀티(웨이포인트)");
+    hint_->setText(QObject::tr("Choose a mode: position / one goal (preview · go) / several goals (waypoints)"));
   }
 }
 
@@ -361,7 +362,7 @@ bool NavigationPlugin::load_plugin_names() {
       return plugins_text(host_->model().node().call_service<srf_engine::msgs::String, srf_engine::msgs::String>(
                                  node + "/list_plugins", srf_engine::msgs::String{}).data, planner);
     } catch (const std::exception& error) {
-      return std::string("읽기 실패: ") + error.what();
+      return srf_viz::i18n::text("cannot read: %s", srf_engine::i18n::local_message(error).c_str());
     }
   };
   plugins_label_->setText(QString::fromStdString("planner: " + text_of("planner_server", true) + "\ncontroller: " + text_of("controller_server", false)));
@@ -438,11 +439,11 @@ void NavigationPlugin::update_buttons() {
     button->setText(text + (active ? " *" : ""));
     button->setStyleSheet(active ? "background:#8a5a1a;" : "");
   };
-  style(pose_button_, "Initialpose Estimate", active_tool_ == "initialpose");
+  style(pose_button_, QObject::tr("Initialpose Estimate"), active_tool_ == "initialpose");
   const bool goal_tool = active_tool_ == "goal";
-  style(preview_button_, "경로 미리보기", goal_tool && single_preview_);
-  style(move_button_, "이동", goal_tool && !single_preview_);
-  style(multi_button_, "웨이포인트 추가", active_tool_ == "multi");
+  style(preview_button_, QObject::tr("Preview path"), goal_tool && single_preview_);
+  style(move_button_, QObject::tr("Go"), goal_tool && !single_preview_);
+  style(multi_button_, QObject::tr("Add waypoints"), active_tool_ == "multi");
   if (multi_preview_button_ != nullptr) {
     const bool has = !multi_goals_.empty();
     multi_preview_button_->setEnabled(has);
@@ -468,7 +469,7 @@ void NavigationPlugin::update_multi_label() {
   const std::string slam = slam_status_text();
   const QString suffix = slam == "localization" ? QString() : QString(" · SLAM: %1").arg(QString::fromStdString(slam));
   if (multi_goals_.empty()) {
-    multi_label_->setText("웨이포인트: 0개" + suffix);
+    multi_label_->setText(QObject::tr("Waypoints: %1").arg(0) + suffix);
     return;
   }
   QStringList parts;
@@ -478,7 +479,7 @@ void NavigationPlugin::update_multi_label() {
                  .arg(std::get<0>(multi_goals_[index]), 0, 'f', 2)
                  .arg(std::get<1>(multi_goals_[index]), 0, 'f', 2);
   }
-  multi_label_->setText(QString("웨이포인트: %1개%2  %3").arg(multi_goals_.size()).arg(suffix, parts.join("  ")));
+  multi_label_->setText(QObject::tr("Waypoints: %1").arg(multi_goals_.size()) + suffix + "  " + parts.join("  "));
 }
 
 void NavigationPlugin::remove_last_multi_goal() {
@@ -535,7 +536,7 @@ void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool fro
       yaw = std::atan2(std::sin(offset + yaw), std::cos(offset + yaw));
       from_map = true;
     } catch (const srf_tf::TransformException&) {
-      status_->setText("no map TF (Initialpose Estimate first)");
+      status_->setText(QObject::tr("No map TF: do Initialpose Estimate first"));
       return;
     }
   }
@@ -548,7 +549,7 @@ void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool fro
   }
   if (active_tool_ == "initialpose") {
     if (slam_status_text() == "idle") {
-      status_->setText("지도를 먼저 load 하세요 (localization) — idle에서는 Initialpose Estimate 무효");
+      status_->setText(QObject::tr("Load a map first (localization). Initialpose Estimate does nothing while idle"));
       set_tool("");
       return;
     }
@@ -564,7 +565,7 @@ namespace {
 QString reference_only(VizHost& host, const QString& text) {
   auto& model = host.model();
   if (model.targets().size() < 2) return text;
-  const QString note = QString("%1 → ★ %2 에게만").arg(text, QString::fromStdString(model.app_label(model.focus_robot())));
+  const QString note = QObject::tr("%1 → ★ %2 only").arg(text, QString::fromStdString(model.app_label(model.focus_robot())));
   host.window().statusBar()->showMessage(note, 4000);
   return note;
 }
@@ -599,7 +600,7 @@ void NavigationPlugin::send_draft() {
 
 bool NavigationPlugin::send_goal(double x, double y, double yaw, bool preview, double z) {
   if (slam_status_text() != "localization") {
-    status_->setText("load a map first (localization)");
+    status_->setText(QObject::tr("Load a map first (localization)"));
     return false;
   }
   srf_engine::msgs::PoseStamped message;
@@ -615,21 +616,21 @@ bool NavigationPlugin::send_goal(double x, double y, double yaw, bool preview, d
   }
   host_->scene().set_goal(SceneView::GoalMarker{x, y, z, yaw, false});  // 도착 표식 (방향 포함) — 2D · 3D
   host_->map_view().set_goal(std::tuple<double, double, double>{x, y, yaw});
-  status_->setText(reference_only(*host_, QString(preview ? "미리보기 (%1, %2)" : "이동 (%1, %2)").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2)));
+  status_->setText(reference_only(*host_, (preview ? QObject::tr("preview (%1, %2)") : QObject::tr("going to (%1, %2)")).arg(x, 0, 'f', 2).arg(y, 0, 'f', 2)));
   return true;
 }
 
 void NavigationPlugin::publish_multi(bool preview) {
   if (multi_goals_.empty()) {
-    status_->setText("웨이포인트가 없다 — [웨이포인트 추가] 후 맵을 클릭");
+    status_->setText(QObject::tr("No waypoints. Click the map after [Add waypoints]"));
     return;
   }
   if (slam_status_text() != "localization") {  // web 과 같다: 미리보기도 막는다
-    status_->setText("지도를 먼저 load 하세요 (localization)");
+    status_->setText(QObject::tr("Load a map first (localization)"));
     return;
   }
   if (host_->model().fixed_frame() != "map") {
-    status_->setText("switch fixed frame to map");
+    status_->setText(QObject::tr("Set the fixed frame to map"));
     return;
   }
   std::vector<srf_engine::msgs::PoseStamped> goals;
@@ -648,8 +649,8 @@ void NavigationPlugin::publish_multi(bool preview) {
     status_->setText(QString::fromStdString(error));
     return;
   }
-  status_->setText(reference_only(*host_, preview ? QString("미리보기 %1개 (주행 안 함)").arg(multi_goals_.size())
-                                                  : QString("이동 시작: %1개").arg(multi_goals_.size())));
+  status_->setText(reference_only(*host_, preview ? QObject::tr("Preview of %1 waypoints (the robot stays)").arg(multi_goals_.size())
+                                                  : QObject::tr("Started with %1 waypoints").arg(multi_goals_.size())));
 }
 
 void NavigationPlugin::apply_costmap_params() {
@@ -670,7 +671,7 @@ void NavigationPlugin::apply_costmap_params() {
        {"height", local_height_->value()}},
       error);
   if (!global_ok || !local_ok) {
-    status_->setText(QString("costmap 실패: %1").arg(QString::fromStdString(error)));
+    status_->setText(QObject::tr("costmap not changed: %1").arg(QString::fromStdString(error)));
     return;
   }
   {
@@ -685,7 +686,7 @@ void NavigationPlugin::apply_costmap_params() {
     costmap_dirty_ = true;
   }
   refresh_costmap_state();
-  status_->setText("costmap applied");
+  status_->setText(QObject::tr("costmap changed"));
 }
 
 void NavigationPlugin::refresh_costmap_state() {

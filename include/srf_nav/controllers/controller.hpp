@@ -13,6 +13,7 @@
 
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
+#include "srf_engine/util/i18n.hpp"
 
 #include "srf_nav/costmap/costmap.hpp"
 #include "srf_nav/planners/global_planner.hpp"

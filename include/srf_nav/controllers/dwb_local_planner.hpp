@@ -12,7 +12,7 @@ class DWBLocalPlanner final : public NavControllerPlugin {
                                      const std::vector<Pose2>& path, const Costmap& costmap,
                                      double dt) override;
   [[nodiscard]] std::string type() const override { return "dwb_core::DWBLocalPlanner"; }
-  [[nodiscard]] std::string description() const override { return "DWB — 속도 창 탐색 (Dynamic Window)"; }
+  [[nodiscard]] std::string description() const override { return srf_engine::i18n::tr_later("DWB: searches a window of velocities (Dynamic Window)"); }
 
  private:
   [[nodiscard]] std::vector<Pose2> pruned_path(const Pose2& pose, const std::vector<Pose2>& path) const;

@@ -12,6 +12,7 @@
 #include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_nav/codecs.hpp"
+#include "srf_viz/core/i18n.hpp"
 #include "srf_viz/core/bus.hpp"
 #include "srf_viz/core/frames.hpp"
 #include "srf_viz/core/models/map/map_layer_set.hpp"
@@ -114,13 +115,13 @@ std::string NavigationModel::tally(const srf_viz::core::TopicSlot<msgs::String>&
 
 std::string NavigationModel::slam_text() const {
   const auto many = tally(slam_, "idle");
-  return many.empty() ? "SLAM " + slam_status() : "SLAM 여러 로봇: " + many;
+  return many.empty() ? "SLAM " + slam_status() : srf_viz::i18n::text("SLAM, several robots: %s", many.c_str());
 }
 
 std::string NavigationModel::goal_text() const {
-  if (const auto many = tally(goal_, "없음"); !many.empty()) return "목표 여러 로봇: " + many;
+  if (const auto many = tally(goal_, srf_viz::tr("none")); !many.empty()) return srf_viz::i18n::text("Goal, several robots: %s", many.c_str());
   const auto s = goal_status();
-  return s.empty() ? std::string("목표 없음") : "목표 " + s;
+  return s.empty() ? std::string(srf_viz::tr("No goal")) : srf_viz::i18n::text("Goal: %s", s.c_str());
 }
 
 bool NavigationModel::all_localized() const {
@@ -149,7 +150,7 @@ Task<Unit> NavigationModel::refuse(std::string why) const {
 }
 
 std::optional<std::string> NavigationModel::set_initial_pose(Pose2 pose) {
-  if (slam_status() == "idle") return "SLAM 이 꺼져 있어 초기 위치를 보내지 않았습니다 (slam_status = idle)";
+  if (slam_status() == "idle") return srf_viz::tr("SLAM is off, so the initial position was not sent (slam_status = idle)");
   msgs::PoseWithCovarianceStamped message;
   const auto p = stamped(pose);
   message.header = p.header;
@@ -162,7 +163,7 @@ std::optional<std::string> NavigationModel::set_initial_pose(Pose2 pose) {
 }
 
 Task<Unit> NavigationModel::go(Pose2 goal) {
-  if (!localized()) return refuse("위치를 아직 모릅니다 (slam_status = " + slam_status() + ") — 초기 위치부터");
+  if (!localized()) return refuse(srf_viz::i18n::text("The position is not known yet (slam_status = %s). Set the initial position first", slam_status().c_str()));
   return bus_.run([actions = actions_, goal = stamped(goal), to = bus_.robots().target()] { actions->go(goal, to); });
 }
 
@@ -173,15 +174,15 @@ Task<Unit> NavigationModel::preview(Pose2 goal) {
 }
 
 Task<Unit> NavigationModel::go_waypoints() {
-  if (waypoints_.empty()) return refuse("경유점이 없습니다");
-  if (!localized()) return refuse("위치를 아직 모릅니다 (slam_status = " + slam_status() + ") — 초기 위치부터");
+  if (waypoints_.empty()) return refuse(srf_viz::tr("No waypoints"));
+  if (!localized()) return refuse(srf_viz::i18n::text("The position is not known yet (slam_status = %s). Set the initial position first", slam_status().c_str()));
   std::vector<msgs::PoseStamped> goals;
   for (const auto& p : waypoints_) goals.push_back(stamped(p));
   return bus_.run([actions = actions_, goals = std::move(goals), to = bus_.robots().target()] { actions->go_through(goals, to); });
 }
 
 Task<Unit> NavigationModel::preview_waypoints() {
-  if (waypoints_.empty()) return refuse("경유점이 없습니다");
+  if (waypoints_.empty()) return refuse(srf_viz::tr("No waypoints"));
   std::vector<msgs::PoseStamped> goals;
   for (const auto& p : waypoints_) goals.push_back(stamped(p));
   return bus_.run([slot = preview_path_, actions = actions_, goals = std::move(goals), to = bus_.robots().target(), robot = bus_.robots().focus()] {
@@ -191,7 +192,7 @@ Task<Unit> NavigationModel::preview_waypoints() {
 
 Task<Unit> NavigationModel::cancel() {
   return bus_.run([actions = actions_, targets = bus_.robots().target_filters()] {
-    if (!actions->cancel(targets)) throw std::runtime_error("대상 로봇에 가던 목표가 없습니다");
+    if (!actions->cancel(targets)) throw std::runtime_error(srf_viz::tr("The target robots have no goal"));
   });
 }
 

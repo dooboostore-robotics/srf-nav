@@ -12,6 +12,7 @@
 #include "srf_engine/net/net_peer.hpp"
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/parameter_rpc.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_nav::viz {
 
@@ -27,7 +28,7 @@ constexpr auto kParameters = std::chrono::seconds(5);  // 다른 화면이 바�
 constexpr auto kSaid = std::chrono::seconds(3);        // 진단은 1 초마다 온다
 
 // SLAM 노드 = 이 토픽들을 내는 노드 (보이는 차례)
-constexpr std::array<std::pair<const char*, const char*>, 3> kRoles{{{"odom", "위치"}, {"slam_status", "SLAM"}, {"map_surface", "3D 지도"}}};
+constexpr std::array<std::pair<const char*, const char*>, 3> kRoles{{{"odom", srf_viz::i18n::tr_later("Localization")}, {"slam_status", "SLAM"}, {"map_surface", srf_viz::i18n::tr_later("3D map")}}};
 
 std::vector<std::pair<std::string, std::string>> slam_nodes(const Json& endpoints) {  // {노드, 하는 일}
   std::vector<std::pair<std::string, std::string>> out;
@@ -228,41 +229,41 @@ Json SlamConfig::json() const {
 
 std::vector<SlamConfig::Row> SlamConfig::rows() const {
   using Kind = Row::Kind;
-  if (nodes.empty()) return {{Kind::Title, "이 앱에는 SLAM 노드가 없다", {}, false}};
-  std::vector<Row> out{{Kind::Title, "적용된 구성", started ? "" : "시작 전", !started}};
+  if (nodes.empty()) return {{Kind::Title, srf_viz::tr("This app has no SLAM node"), {}, false}};
+  std::vector<Row> out{{Kind::Title, srf_viz::tr("Setup in use"), started ? "" : srf_viz::tr("not started"), !started}};
   const auto list = [&](const char* head, const std::vector<Topic>& topics) {
     std::string rest;
     if (!topics.empty()) out.push_back({Kind::Note, head, {}, false});
     for (const auto& topic : topics) {
       if (topic.minor) {
-        rest += (rest.empty() ? "그 밖: " : " · ") + topic.name;
+        rest += (rest.empty() ? std::string(srf_viz::tr("others")) + ": " : " · ") + topic.name;
         continue;
       }
       char hz[32] = "";
       if (topic.hz) std::snprintf(hz, sizeof(hz), *topic.hz < 9.95 && *topic.hz > 0.0 ? "%.1f Hz" : "%.0f Hz", *topic.hz);
-      out.push_back({Kind::Item, topic.name, !topic.on ? "꺼짐" : topic.hz ? hz : started ? "– Hz" : "", false});
+      out.push_back({Kind::Item, topic.name, !topic.on ? srf_viz::tr("off") : topic.hz ? hz : started ? "– Hz" : "", false});
       if (!topic.note.empty()) out.push_back({Kind::Note, topic.note, {}, topic.attention});
     }
     if (!rest.empty()) out.push_back({Kind::Note, rest, {}, false});
   };
   for (const auto& node : nodes) {
-    out.push_back({Kind::Node, node.role, node.name, false});
-    for (const auto& plugin : node.plugins) out.push_back({Kind::Item, plugin.slot, plugin.name.empty() ? "없음" : plugin.name.substr(plugin.name.rfind(':') + 1), false});
+    out.push_back({Kind::Node, srf_viz::tr(node.role.c_str()), node.name, false});
+    for (const auto& plugin : node.plugins) out.push_back({Kind::Item, plugin.slot, plugin.name.empty() ? std::string(srf_viz::tr("none")) : plugin.name.substr(plugin.name.rfind(':') + 1), false});
     std::string on;
-    for (const auto& feature : node.features) on += (on.empty() ? "켜짐: " : " · ") + feature;
+    for (const auto& feature : node.features) on += (on.empty() ? std::string(srf_viz::tr("on")) + ": " : " · ") + feature;
     if (!on.empty()) out.push_back({Kind::Note, on, {}, false});
     for (const auto& note : node.notes) out.push_back({Kind::Note, note, {}, true});
-    list("받는 값", node.inputs), list("내는 값", node.outputs);
+    list(srf_viz::tr("Receives"), node.inputs), list(srf_viz::tr("Publishes"), node.outputs);
   }
   return out;
 }
 
 std::vector<std::pair<std::string, std::string>> fill_2d_choices(const SlamConfig::SaveFill& save) {
-  std::vector<std::pair<std::string, std::string>> out{{"none", "본 것만"}, {"surface", "3D 면으로 칠한다"}};
+  std::vector<std::pair<std::string, std::string>> out{{"none", srf_viz::tr("Seen only")}, {"surface", srf_viz::tr("Drawn from the 3D faces")}};
   for (const auto& value : {save.initial_2d, save.fill_2d})
-    if (!value.empty() && std::none_of(out.begin(), out.end(), [&](const auto& one) { return one.first == value; })) out.emplace_back(value, "작은 모름만 비운다 (" + value + " m)");
+    if (!value.empty() && std::none_of(out.begin(), out.end(), [&](const auto& one) { return one.first == value; })) out.emplace_back(value, srf_viz::i18n::text("Clears small unknown spots only (%s m)", value.c_str()));
   for (auto& [value, label] : out)
-    if (value == save.initial_2d) label += " (설정 파일 값)";
+    if (value == save.initial_2d) label = srf_viz::i18n::text("%s (from the settings file)", label.c_str());
   return out;
 }
 
@@ -274,10 +275,10 @@ std::string set_text_parameter(srf_engine::Context& context, const std::vector<s
     std::string why;
     try {
       const auto results = context.services().call<rcl::SetParametersRequest, rcl::SetParametersResponse>(node + "/set_parameters", request, app).results;
-      if (results.empty()) why = "답이 없다";
+      if (results.empty()) why = srf_viz::tr("no answer");
       else if (!results.front().successful) why = results.front().reason;
     } catch (const std::exception& error) {
-      why = error.what();
+      why = srf_engine::i18n::local_message(error);
     }
     if (!why.empty()) failures += (failures.empty() ? "" : " · ") + (app.any() ? "" : srf_engine::net::to_string(app) + ": ") + why;
   }

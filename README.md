@@ -267,7 +267,7 @@ Panels for the [srf-viz](https://github.com/dooboostore-robotics/srf-viz) viewer
 
 | Viewer | Library (`viz/`) | Register in the viewer's main | Plugin ids |
 |---|---|---|---|
-| Qt | `srf_nav::viz_qt` (`viz/qt/srf_nav_qt_plugins.hpp`) | `srf_nav::viz::register_qt_plugins(registry, options.plugins);` | `slam` (dock "SLAM / Map"), `navigation` (dock "Navigation"), `mapeditor` (tab "Map Editor") |
+| Qt | `srf_nav::viz_qt` (`viz/qt/srf_nav_qt_plugins.hpp`) | `srf_nav::viz::register_qt_plugins(registry, options.plugins);` | `slam` (dock "SLAM / Map"), `navigation` (dock "Navigation"), `mapeditor` (tab "Map editor") |
 | Terminal | `srf_nav::viz_tui` (`viz/tui/slam_plugin.hpp` · `navigation_plugin.hpp`; models in `viz/core` = `srf_nav::viz_core`) | `registry.add("slam", [] { return std::make_unique<srf_nav::viz::SlamTuiPlugin>(); });` (and `NavigationTuiPlugin`) | `slam` (SLAM on/off · save · hole filling · load · unload · delete · status), `navigation` (initial pose, goal and waypoints picked on the map · preview · go · cancel · progress) |
 | Web | `srf_nav::viz_web` (`viz/web/srf_nav_web_plugins.hpp`) | `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation", "mapeditor"});` | `slam`, `navigation`, `mapeditor` |
 

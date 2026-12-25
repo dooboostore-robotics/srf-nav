@@ -41,8 +41,8 @@ SRF_TEST(viz_nav_text_map_entries_and_id_text) {
 
 SRF_TEST(viz_nav_text_plugins_text) {
   const std::string json = R"({"loaded":[{"id":"A","type":"x::P","description":"설명 a"},{"id":"B","type":"x::Q","description":"설명 b"}],"available":[{"type":"x::P"},{"type":"Q"}]})";
-  CHECK(plugins_text(json, true) == "A (설명 a) — 목록: A, B · 쓸 수 있는: P, Q");
-  CHECK(plugins_text(json, false) == "A: 설명 a, B: 설명 b · 쓸 수 있는: P, Q");
+  CHECK(plugins_text(json, true) == "A (설명 a) · all: A, B · available: P, Q");
+  CHECK(plugins_text(json, false) == "A: 설명 a, B: 설명 b · available: P, Q");
   CHECK(plugins_text("not json", true) == "-");
   CHECK(plugins_text(R"({"loaded":[]})", false) == "-");
 }

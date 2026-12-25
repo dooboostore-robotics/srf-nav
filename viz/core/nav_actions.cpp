@@ -4,6 +4,7 @@
 #include <string>
 
 #include "srf_nav/codecs.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_nav::viz {
 
@@ -12,15 +13,15 @@ constexpr double kPlanTimeoutSec = 10.0;
 
 template <class R, class Handle>
 R planned(const std::shared_ptr<Handle>& handle) {
-  if (!handle->accepted()) throw std::runtime_error("플래너가 받지 않았습니다");
+  if (!handle->accepted()) throw std::runtime_error(srf_viz::tr("The planner did not accept it"));
   const auto result = handle->result(kPlanTimeoutSec);
   if (result.status == srf_engine::GoalStatus::Accepted) {
     (void)handle->cancel();
-    throw std::runtime_error("플래너가 시간 안에 답하지 않았습니다");
+    throw std::runtime_error(srf_viz::tr("The planner did not answer in time"));
   }
   const R* r = std::any_cast<R>(&result.result);
   if (result.status != srf_engine::GoalStatus::Succeeded || r == nullptr) {
-    throw std::runtime_error(r != nullptr && !r->error_msg.empty() ? r->error_msg : std::string("경로를 찾지 못했습니다"));
+    throw std::runtime_error(r != nullptr && !r->error_msg.empty() ? r->error_msg : std::string(srf_viz::tr("No path found")));
   }
   return *r;
 }
@@ -37,11 +38,11 @@ NavActions::NavActions(srf_engine::Context& context)
 NavActions::~NavActions() = default;
 
 void NavActions::go(const srf_engine::msgs::PoseStamped& goal, const srf_engine::net::AppFilter& to) {
-  if (!to_pose_.send_goal(NavigateToPoseGoal{goal, {}}, {}, to)->accepted()) throw std::runtime_error("navigate_to_pose 가 목표를 받지 않았습니다");
+  if (!to_pose_.send_goal(NavigateToPoseGoal{goal, {}}, {}, to)->accepted()) throw std::runtime_error(srf_viz::tr("navigate_to_pose did not accept the goal"));
 }
 
 void NavActions::go_through(const std::vector<srf_engine::msgs::PoseStamped>& goals, const srf_engine::net::AppFilter& to) {
-  if (!through_.send_goal(NavigateThroughPosesGoal{goals, {}}, {}, to)->accepted()) throw std::runtime_error("navigate_through_poses 가 경유점을 받지 않았습니다");
+  if (!through_.send_goal(NavigateThroughPosesGoal{goals, {}}, {}, to)->accepted()) throw std::runtime_error(srf_viz::tr("navigate_through_poses did not accept the waypoints"));
 }
 
 srf_engine::msgs::Path NavActions::plan(const srf_engine::msgs::PoseStamped& goal, const srf_engine::net::AppFilter& to) {
@@ -65,10 +66,10 @@ bool NavActions::cancel(const std::vector<srf_engine::net::AppFilter>& targets) 
       const bool single = to_pose_.cancel_all_goals(to);
       canceled = through_.cancel_all_goals(to) || single || canceled;
     } catch (const std::exception& error) {
-      failed += (failed.empty() ? "" : " · ") + srf_engine::net::to_string(to) + " " + error.what();
+      failed += (failed.empty() ? "" : " · ") + srf_engine::net::to_string(to) + " " + srf_engine::i18n::local_message(error);
     }
   }
-  if (!failed.empty()) throw std::runtime_error("취소를 보내지 못했습니다: " + failed);
+  if (!failed.empty()) throw std::runtime_error(srf_viz::i18n::text("Could not send the cancel: %s", failed.c_str()));
   return canceled;
 }
 

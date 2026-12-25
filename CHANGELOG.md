@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The text of the viewer plugins is English in the source and shown in the language of the viewer (Korean: `lang/ko.json`; see "Texts in other languages" of srf-engine).
 - Every topic can be switched off and on while the node runs with a bool parameter (`enable_cmd_vel`, `enable_plan`, `enable_costmap`, …). It replaces the service `<costmap_name>/set_publish`. A switched-off velocity topic sends one zero first.
 - The web viewer's map import takes the robot as `name#id` (srf-viz tags).
 - `goal_status` names the new `GoalStatus::Unknown` (link to the server lost) `unknown`.

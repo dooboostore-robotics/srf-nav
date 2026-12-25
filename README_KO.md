@@ -267,11 +267,11 @@ srf_nav::BtNavigatorNode navigator(context);               // 이제 navigate_to
 
 | 뷰어 | 라이브러리 (`viz/`) | 뷰어의 main에서 등록 | 플러그인 id |
 |---|---|---|---|
-| Qt | `srf_nav::viz_qt` (`viz/qt/srf_nav_qt_plugins.hpp`) | `srf_nav::viz::register_qt_plugins(registry, options.plugins);` | `slam` (dock "SLAM / Map"), `navigation` (dock "Navigation"), `mapeditor` (tab "Map Editor") |
+| Qt | `srf_nav::viz_qt` (`viz/qt/srf_nav_qt_plugins.hpp`) | `srf_nav::viz::register_qt_plugins(registry, options.plugins);` | `slam` (dock "SLAM / Map"), `navigation` (dock "Navigation"), `mapeditor` (tab "Map editor") |
 | 터미널 | `srf_nav::viz_tui` (`viz/tui/slam_plugin.hpp` · `navigation_plugin.hpp`; 모델은 `viz/core` = `srf_nav::viz_core`) | `registry.add("slam", [] { return std::make_unique<srf_nav::viz::SlamTuiPlugin>(); });` (`NavigationTuiPlugin`도) | `slam` (SLAM 켜기/끄기 · 저장 · 구멍 채우기 · 불러오기 · 내리기 · 삭제 · 상태), `navigation` (지도에서 고르는 초기 위치 · 목표 · 웨이포인트 · 미리보기 · 출발 · 취소 · 진행) |
 | Web | `srf_nav::viz_web` (`viz/web/srf_nav_web_plugins.hpp`) | `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation", "mapeditor"});` | `slam`, `navigation`, `mapeditor` |
 
-웹 뷰어에서 `navigation` 은 global / local costmap · plan · local plan · 보낸 목표 · 웨이포인트도 2D · 3D 화면에 그리고, 지도 클릭 (목표 · Initialpose Estimate · 웨이포인트: `host.addMapTool`) 을 맡는다. 3D 탭에는 높이 층 costmap(`costmap_voxels`)이 부피로 그려지고, 목표를 놓아 높이·방향을 정한 뒤 보낼 수 있다(Qt 뷰어도 같다). `nav/navigate_to_pose` · `nav/compute_path_to_pose`는 선택 값 `z`를 받는다. 플러그인이 읽는 토픽 (costmap, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`) 은 플러그인이 중계한다.
+웹 뷰어에서 `navigation` 은 global / local costmap · plan · local plan · 보낸 목표 · 웨이포인트도 2D · 3D 화면에 그리고, 지도 클릭 (목표 · 초기 위치 추정 · 웨이포인트: `host.addMapTool`) 을 맡는다. 3D 탭에는 높이 층 costmap(`costmap_voxels`)이 부피로 그려지고, 목표를 놓아 높이·방향을 정한 뒤 보낼 수 있다(Qt 뷰어도 같다). `nav/navigate_to_pose` · `nav/compute_path_to_pose`는 선택 값 `z`를 받는다. 플러그인이 읽는 토픽 (costmap, `plan`, `local_plan`, `goal_status`, `slam_status`, `map`, `map_list`, `map_name`, `map_status`, `collision_status`) 은 플러그인이 중계한다.
 
 SLAM / Map 패널(웹 · Qt · 터미널)은 보고 있는 앱에서 실제로 도는 SLAM 구성을 보인다(`viz/core/slam_config.hpp`): `odom` · `slam_status` · `map_surface`를 내는 노드와 그 플러그인, 켜진 bool 파라미터, 받는 값 · 내는 값과 Hz. 뷰어에 이름을 적어 두지 않는다. 받는 값 하나를 두고 할 말은 노드나 앱이 이름이 `<노드>: <토픽>`인 diagnostic으로 한다. 지도를 저장할 때 구멍을 어떻게 채울지(cartographer `fill_holes_3d` · `fill_holes_2d`)도 여기서 고른다. SLAM을 나중에 시작하는 앱은 서비스 `planned_nodes`(`Empty` → `String`, `srf/apps/<id>`의 `endpoints` · `services` JSON)를 내고 그 노드들의 파라미터 서비스를 대신 답하면, 패널이 "시작 전"으로 보인다.
 

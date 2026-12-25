@@ -3,6 +3,7 @@
 #include "core/navigation_model.hpp"
 #include "tui/navigation_page.hpp"
 #include "srf_engine/qos.hpp"
+#include "srf_viz/core/i18n.hpp"
 #include "srf_viz/core/map/layers/costmap_layer.hpp"
 #include "srf_viz/core/map/layers/path_layer.hpp"
 #include "srf_viz/tui/app.hpp"
@@ -23,12 +24,12 @@ void NavigationTuiPlugin::install(tui::App& app) {
   NavigationModel& model = *model_;
 
   auto& map = app.map();
-  map.add_layer<core::CostmapLayer>("global_costmap", "전역 costmap", app.store().topic<msgs::OccupancyGrid>("global_costmap/costmap", srf_engine::QOS_LATCHED));
-  map.add_layer<core::CostmapLayer>("local_costmap", "지역 costmap", app.store().topic<msgs::OccupancyGrid>("local_costmap/costmap", srf_engine::QOS_LATCHED));
-  map.add_layer<core::PathLayer>("plan", "전역 경로 (plan)", app.store().topic<msgs::Path>("plan", srf_engine::QOS_LATCHED), app.frames(), core::palette::kPlan);
-  map.add_layer<core::PathLayer>("local_plan", "지역 경로", app.store().topic<msgs::Path>("local_plan", srf_engine::QOS_SENSOR_DATA), app.frames(),
+  map.add_layer<core::CostmapLayer>("global_costmap", srf_viz::tr("Global costmap"), app.store().topic<msgs::OccupancyGrid>("global_costmap/costmap", srf_engine::QOS_LATCHED));
+  map.add_layer<core::CostmapLayer>("local_costmap", srf_viz::tr("Local costmap"), app.store().topic<msgs::OccupancyGrid>("local_costmap/costmap", srf_engine::QOS_LATCHED));
+  map.add_layer<core::PathLayer>("plan", srf_viz::tr("Plan"), app.store().topic<msgs::Path>("plan", srf_engine::QOS_LATCHED), app.frames(), core::palette::kPlan);
+  map.add_layer<core::PathLayer>("local_plan", srf_viz::tr("Local plan"), app.store().topic<msgs::Path>("local_plan", srf_engine::QOS_SENSOR_DATA), app.frames(),
                                  core::palette::kLocalPlan);
-  map.add_layer<core::PathLayer>("preview_path", "미리 본 경로", model.preview_path(), app.frames(), core::palette::kWaypoint);
+  map.add_layer<core::PathLayer>("preview_path", srf_viz::tr("Path preview"), model.preview_path(), app.frames(), core::palette::kWaypoint);
 
   app.navigator().route("navigation", [&app, &model](const core::Params&) { return std::make_unique<NavigationPage>(app, model); });
   const auto open = [&app] { app.window().navigate("navigation"); };
@@ -41,7 +42,7 @@ void NavigationTuiPlugin::install(tui::App& app) {
         if (app.robots().focus().empty() && app.robots().names().size() > 1) return {{model.goal_text()}};
         return {goal_line(model, app.frames())};
       });
-  app.window().main_menu().add<tui::GoMenu>("n", "주행 (목표 · 경유점)", app.window(), [&app] { return app.navigator().make("navigation"); });
+  app.window().main_menu().add<tui::GoMenu>("n", srf_viz::tr("Navigation (goals · waypoints)"), app.window(), [&app] { return app.navigator().make("navigation"); });
 }
 
 }  // namespace srf_nav::viz

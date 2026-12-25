@@ -66,7 +66,7 @@ rcl::SetParametersResponse set(srf_engine::Node& client, const std::string& node
 
 bool rejected_read_only(const rcl::SetParametersResponse& response) {
   return response.results.size() == 1 && !response.results[0].successful &&
-         response.results[0].reason.find("읽기 전용") != std::string::npos;
+         response.results[0].reason.find("read-only") != std::string::npos;
 }
 
 bool has_timer_period(srf_engine::Context& context, double period) {

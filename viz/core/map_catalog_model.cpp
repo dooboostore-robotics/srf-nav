@@ -6,6 +6,7 @@
 #include "srf_engine/qos.hpp"
 #include "srf_map/map_srv.hpp"
 #include "srf_nav/codecs.hpp"
+#include "srf_viz/core/i18n.hpp"
 #include "srf_viz/core/bus.hpp"
 #include "srf_viz/core/store.hpp"
 
@@ -56,13 +57,13 @@ std::vector<MapEntry> MapCatalogModel::maps() const { return map_entries(text_of
 Task<Unit> MapCatalogModel::set_mapping(bool on) {
   const std::string target = on ? "mapping" : "idle";
   return call<msgs::String, msgs::Bool>(bus_, "map_catalog/set_slam_mode", msgs::String{target},
-                                        [target](const msgs::Bool& r) { fail_if(!r.data, "로봇이 " + target + " 로 바꾸지 않았습니다"); });
+                                        [target](const msgs::Bool& r) { fail_if(!r.data, srf_viz::i18n::text("The robot did not switch to %s", target.c_str())); });
 }
 
 Task<Unit> MapCatalogModel::load(std::string name) {
   return call<srf_map::LoadMapRequest, srf_map::LoadMapResponse>(
       bus_, "map_catalog/load_map", srf_map::LoadMapRequest{name}, [name](const srf_map::LoadMapResponse& r) {
-        fail_if(r.result != srf_map::LoadMapResponse::RESULT_SUCCESS, name + " 을(를) 못 불러왔습니다 (코드 " + std::to_string(r.result) + ")");
+        fail_if(r.result != srf_map::LoadMapResponse::RESULT_SUCCESS, srf_viz::i18n::text("Could not load %s (code %d)", name.c_str(), static_cast<int>(r.result)));
       });
 }
 
@@ -74,13 +75,13 @@ Task<Unit> MapCatalogModel::save(std::string name) {
   srf_map::SaveMapRequest request;
   request.map_url = std::move(name);
   return call<srf_map::SaveMapRequest, srf_map::SaveMapResponse>(bus_, "map_catalog/save_map", request,
-                                                                 [](const srf_map::SaveMapResponse& r) { fail_if(!r.result, "로봇이 저장하지 못했습니다"); });
+                                                                 [](const srf_map::SaveMapResponse& r) { fail_if(!r.result, srf_viz::tr("The robot could not save it")); });
 }
 
 Task<Unit> MapCatalogModel::remove(std::string name) {
   return call<srf_map::DeleteMapRequest, srf_map::DeleteMapResponse>(
       bus_, "map_catalog/delete_map", srf_map::DeleteMapRequest{name},
-      [](const srf_map::DeleteMapResponse& r) { fail_if(!r.result, r.message.empty() ? std::string("지우지 못했습니다") : r.message); });
+      [](const srf_map::DeleteMapResponse& r) { fail_if(!r.result, r.message.empty() ? std::string(srf_viz::tr("not deleted")) : r.message); });
 }
 
 }  // namespace srf_nav::viz

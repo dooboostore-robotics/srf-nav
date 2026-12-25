@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { button, buttonRow, element, row, setLevel } from './util.js';
 
 // 지도 편집기: 지도 목록에서 하나를 불러와 셀을 칠하고, 덮어쓰기(원본은 map.pgm.bak) 또는 새 이름으로 저장한다.
@@ -18,7 +19,7 @@ function parsePgm(bytes) {
     while (pos < bytes.length && !/\s/.test(String.fromCharCode(bytes[pos]))) text += String.fromCharCode(bytes[pos++]);
     return text;
   };
-  if (token() !== 'P5') throw new Error('P5 pgm 이 아니다');
+  if (token() !== 'P5') throw new Error(tr('not a P5 pgm'));
   const width = Number(token()), height = Number(token());
   token();  // maxval
   pos += 1;  // 헤더 끝 공백 한 칸
@@ -33,28 +34,28 @@ function toBase64(bytes) {
 }
 
 export function init(host) {
-  const view = host.addView({ id: 'mapeditor', title: 'Map Editor' });
-  const body = host.addPanel('Map Editor');
-  const status = row(body, 'status');
-  setLevel(status, '지도를 고른다');
+  const view = host.addView({ id: 'mapeditor', title: tr('Map editor') });
+  const body = host.addPanel(tr('Map editor'));
+  const status = row(body, tr('status'));
+  setLevel(status, tr('Choose a map'));
 
   const select = element('select');
   const field = element('div', 'field');
-  field.append(element('label', '', 'map'), select);
+  field.append(element('label', '', tr('Map')), select);
   body.append(field);
   const tool = element('select');
-  for (const [value, label] of [['occupied', '장애물 (검정)'], ['free', '빈 곳 (흰색)'], ['unknown', '모름 (회색)'], ['start', '로봇 출발 위치 (클릭 = 위치, 끌기 = 방향)']]) {
+  for (const [value, label] of [['occupied', tr('Obstacle (black)')], ['free', tr('Free (white)')], ['unknown', tr('Unknown (gray)')], ['start', tr('Start of the robot (click: position, drag: direction)')]]) {
     const option = element('option', '', label);
     option.value = value;
     tool.append(option);
   }
   const toolField = element('div', 'field');
-  toolField.append(element('label', '', 'tool'), tool);
+  toolField.append(element('label', '', tr('Tool')), tool);
   body.append(toolField);
   const size = element('input');
   size.type = 'range'; size.min = 1; size.max = 15; size.value = 3;
   const sizeField = element('div', 'field');
-  sizeField.append(element('label', '', 'brush'), size);
+  sizeField.append(element('label', '', tr('brush')), size);
   body.append(sizeField);
   const buttons = buttonRow(body);
 
@@ -62,7 +63,7 @@ export function init(host) {
   yamlBox.rows = 9; yamlBox.spellcheck = false;
   yamlBox.style.cssText = 'width:100%; font-family:monospace; margin-top:6px; box-sizing:border-box;';
   yamlBox.placeholder = 'map.yaml (resolution · origin · thresholds)';
-  body.append(element('div', 'muted', 'map.yaml — 지도와 한 몸이라 같이 저장된다'), yamlBox);
+  body.append(element('div', 'muted', `map.yaml: ${tr('saved together with the map')}`), yamlBox);
   yamlBox.addEventListener('input', () => { dirty = true; });
 
   const canvas = element('canvas');
@@ -113,17 +114,17 @@ export function init(host) {
 
   async function open() {
     if (!select.value) return;
-    if (dirty && !window.confirm('저장하지 않은 수정이 있다. 버리고 열까?')) return;
+    if (dirty && !window.confirm(tr('There are changes that are not saved. Drop them and open?'))) return;
     try {
       // 서비스 문자열이 64KB 까지라 조각으로 받는다
       const name = select.value;
       let first = null, total = 0, parts = [];
       for (let got = 0; !first || got < total;) {
         const reply = await host.rpc('map/image', { name, offset: got, length: CHUNK });
-        if (!reply.ok) throw new Error(reply.message || '응답 없음');
+        if (!reply.ok) throw new Error(reply.message || tr('no answer'));
         first = first || reply; total = reply.total;
         const part = toBytes(reply.pgm);
-        if (!part.length) throw new Error('지도가 중간에 끊겼다');
+        if (!part.length) throw new Error(tr('The map was cut off in the middle'));
         parts.push(part); got += part.length;
       }
       const all = new Uint8Array(total);
@@ -139,14 +140,14 @@ export function init(host) {
       fit(); redraw();
       setLevel(status, `${current.name} ${pgm.width}×${pgm.height}`, 'ok');
     } catch (error) {
-      setLevel(status, `열기 실패: ${error.message || error}`, 'bad');
+      setLevel(status, tr('cannot open: %s', error.message || error), 'bad');
     }
   }
   async function save(name, overwrite) {
-    if (!current) { host.toast('지도를 먼저 연다'); return; }
+    if (!current) { host.toast(tr('Open a map first')); return; }
     const bytes = new Uint8Array(current.header.length + current.data.length);
     bytes.set(current.header); bytes.set(current.data, current.header.length);
-    setLevel(status, `저장 중 ${name} ...`, 'warn');
+    setLevel(status, tr('saving %s…', name), 'warn');
     try {
       let reply = { ok: false, message: '' };
       for (let at = 0; at < bytes.length; at += CHUNK) {
@@ -154,15 +155,15 @@ export function init(host) {
                                                    pgm: toBase64(bytes.subarray(at, at + CHUNK)) });
         if (!reply.ok) break;
       }
-      setLevel(status, reply.ok ? `${name}: ${reply.message}` : `저장 실패: ${reply.message}`, reply.ok ? 'ok' : 'bad');
+      setLevel(status, reply.ok ? `${name}: ${reply.message}` : tr('not saved: %s', reply.message), reply.ok ? 'ok' : 'bad');
       if (reply.ok) { dirty = false; startChanged = false; if (!overwrite) { current.name = name; } }
     } catch (error) {
-      setLevel(status, `저장 실패: ${error.message}`, 'bad');
+      setLevel(status, tr('not saved: %s', error.message), 'bad');
     }
   }
 
-  button(buttons, 'open', open);
-  button(buttons, 'undo', () => {
+  button(buttons, tr('Open'), open);
+  button(buttons, tr('Undo'), () => {
     if (!current || !undo.length) return;
     current.data = undo.pop(); redraw();
   });
@@ -175,30 +176,30 @@ export function init(host) {
     zoom = next; fit(); redraw();
     wrap.scrollLeft = wx * ratio - cx; wrap.scrollTop = wy * ratio - cy;
   };
-  button(buttons, 'zoom +', () => zoomAt(1.5));
-  button(buttons, 'zoom −', () => zoomAt(1 / 1.5));
-  button(buttons, 'fit', () => { if (!current) return; zoom = Math.max(0.5, Math.min(wrap.clientWidth / current.width, wrap.clientHeight / current.height)); fit(); });
-  button(buttons, 'save (덮어쓰기)', () => {
-    if (current && window.confirm(`"${current.name}" 을(를) 덮어쓸까? (원본은 map.pgm.bak 에 남는다)`)) save(current.name, true);
+  button(buttons, tr('Zoom in'), () => zoomAt(1.5));
+  button(buttons, tr('Zoom out'), () => zoomAt(1 / 1.5));
+  button(buttons, tr('Fit'), () => { if (!current) return; zoom = Math.max(0.5, Math.min(wrap.clientWidth / current.width, wrap.clientHeight / current.height)); fit(); });
+  button(buttons, tr('Save (overwrite)'), () => {
+    if (current && window.confirm(tr('Overwrite "%s"? (the original stays in map.pgm.bak)', current.name))) save(current.name, true);
   }, 'primary');
-  button(buttons, 'delete map', async () => {
+  button(buttons, tr('Delete the map'), async () => {
     const name = select.value;
-    if (!name || !window.confirm(`지도 "${name}" 폴더(지도·map.yaml·마커)를 통째로 지울까? 되돌릴 수 없다.`)) return;
+    if (!name || !window.confirm(tr('Delete the whole folder of the map "%s" (map · map.yaml · markers)? This cannot be undone.', name))) return;
     try {
       const reply = await host.rpc('map/delete', { name });
-      setLevel(status, reply.result ? `${name} 삭제` : `삭제 실패: ${reply.message || ''}`, reply.result ? 'ok' : 'bad');
+      setLevel(status, reply.result ? tr('%s: deleted', name) : tr('not deleted: %s', reply.message || ''), reply.result ? 'ok' : 'bad');
       if (reply.result && current?.name === name) { current = null; start = null; dirty = false; context.clearRect(0, 0, canvas.width, canvas.height); yamlBox.value = ''; }
     } catch (error) {
-      setLevel(status, `삭제 실패: ${error.message || error}`, 'bad');
+      setLevel(status, tr('not deleted: %s', error.message || error), 'bad');
     }
   }, 'danger');
-  button(buttons, 'save as…', () => {
-    const asked = current && window.prompt('새 지도 이름', `${current.name}_edit`);
+  button(buttons, tr('Save as…'), () => {
+    const asked = current && window.prompt(tr('Name of the new map'), `${current.name}_edit`);
     const name = asked && asked.trim();
     if (!name) return;
     // 저장은 늘 한 번 더 묻는다. 이미 있는 이름이면 새로 만드는 것이 아니라 그 지도를 덮어쓰는 것이니 그렇게 알린다 (원본은 .bak 에 남는다)
     const exists = [...select.options].some((option) => option.value === name);
-    const question = exists ? `"${name}" 지도가 이미 있다. 덮어쓸까? (원본은 map.pgm.bak 에 남는다)` : `"${name}" 이름으로 새 지도를 저장할까?`;
+    const question = exists ? tr('The map "%s" is already there. Overwrite it? (the original stays in map.pgm.bak)', name) : tr('Save it as a new map "%s"?', name);
     if (window.confirm(question)) save(name, false);
   });
 

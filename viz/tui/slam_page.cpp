@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "core/map_catalog_model.hpp"
+#include "srf_viz/core/i18n.hpp"
 #include "srf_viz/core/models/diagnostics/device_status.hpp"
 #include "srf_viz/core/bus.hpp"
 #include "srf_viz/tui/app.hpp"
@@ -17,7 +18,7 @@ namespace core = srf_viz::core;
 namespace tui = srf_viz::tui;
 
 SlamPage::SlamPage(tui::App& app, MapCatalogModel& model, const core::DeviceStatus& loop)
-    : Menu("SLAM · 지도"), app_(app), model_(model), loop_(loop), reader_(std::make_shared<SlamConfigReader>(app.bus().node().context())) {
+    : Menu(srf_viz::tr("SLAM · maps")), app_(app), model_(model), loop_(loop), reader_(std::make_shared<SlamConfigReader>(app.bus().node().context())) {
   rebuild();
 }
 
@@ -38,39 +39,39 @@ void SlamPage::read_config(bool fresh) {
 void SlamPage::set_fill(const std::string& name, const std::string& value) {
   auto filters = app_.bus().robots().target_filters();
   auto task = app_.bus().run([&context = app_.bus().node().context(), filters, node = config_.save->node, name, value] { return set_text_parameter(context, filters, node, name, value); });
-  app_.ui().run("채우기", task, lifetime_.guard(), [this](const std::string& failure) {
-    app_.ui().toast(failure.empty() ? "저장할 때 채우기를 바꿨습니다" : "채우기 실패: " + failure, failure.empty() ? core::Tone::Info : core::Tone::Error);
+  app_.ui().run(srf_viz::tr("Fill"), task, lifetime_.guard(), [this](const std::string& failure) {
+    app_.ui().toast(failure.empty() ? std::string(srf_viz::tr("Filling for saves changed")) : srf_viz::i18n::text("Filling not changed: %s", failure.c_str()), failure.empty() ? core::Tone::Info : core::Tone::Error);
     read_config(true);
   });
 }
 
 void SlamPage::rebuild() {
   clear_items();
-  add<tui::ToggleItem>("t", "SLAM (지도 만들기)", [this] { return model_.mapping(); }, [this](bool on) {
-    done(on ? "SLAM 켜기" : "SLAM 끄기", model_.set_mapping(on), on ? "SLAM 을 켰습니다" : "SLAM 을 껐습니다");
+  add<tui::ToggleItem>("t", srf_viz::tr("SLAM (makes a map)"), [this] { return model_.mapping(); }, [this](bool on) {
+    done(on ? srf_viz::tr("Start SLAM") : srf_viz::tr("Stop SLAM"), model_.set_mapping(on), on ? srf_viz::tr("SLAM is on") : srf_viz::tr("SLAM is off"));
   });
-  add<tui::ActionItem>("s", "지금 지도 저장", [this] { save(); });
+  add<tui::ActionItem>("s", srf_viz::tr("Save the current map"), [this] { save(); });
   const auto fills = [this] { return config_.save && config_.save->faces; };
-  add<tui::ActionItem>("f", tui::LabelFn([this] { return "저장할 때 3D 면 채우기: " + tui::fill_label(config_.save ? config_.save->fill_3d : ""); }), [this] {
+  add<tui::ActionItem>("f", tui::LabelFn([this] { return std::string(srf_viz::tr("Fill 3D on save")) + ": " + tui::fill_label(config_.save ? config_.save->fill_3d : ""); }), [this] {
     core::FillChoice fill;
     fill.read(config_.save->fill_3d, config_.save->initial_3d);
-    tui::ask_fill(app_.ui(), "저장할 때 3D 면 채우기", fill, [this](const std::string& value) { set_fill("fill_holes_3d", value); });
+    tui::ask_fill(app_.ui(), srf_viz::tr("Fill 3D on save"), fill, [this](const std::string& value) { set_fill("fill_holes_3d", value); });
   }, tui::PredicateFn{}, fills);
-  add<tui::ActionItem>("g", tui::LabelFn([this] { return std::string("저장할 때 2D 지도: ") + (config_.save && config_.save->fill_2d == "surface" ? "3D 면으로 (본 면만)" : config_.save && config_.save->fill_2d == "none" ? "본 것만" : "작은 모름만"); }), [this] {
+  add<tui::ActionItem>("g", tui::LabelFn([this] { return std::string(srf_viz::tr("2D on save")) + ": " + (config_.save && config_.save->fill_2d == "surface" ? srf_viz::tr("from the 3D faces") : config_.save && config_.save->fill_2d == "none" ? srf_viz::tr("Seen only") : srf_viz::tr("small gaps")); }), [this] {
     const auto choices = fill_2d_choices(*config_.save);
     std::vector<std::string> labels;
     std::size_t now = 0;
     for (std::size_t i = 0; i < choices.size(); ++i) {
-      labels.push_back(choices[i].second + (choices[i].first == "surface" ? " — 카메라가 본 면만" : ""));
+      labels.push_back(choices[i].second + (choices[i].first == "surface" ? std::string(" · ") + srf_viz::tr("only faces the camera saw") : ""));
       if (choices[i].first == config_.save->fill_2d) now = i;
     }
-    app_.ui().select("저장할 때 2D 지도", labels, [this, choices](std::optional<std::size_t> picked) {
+    app_.ui().select(srf_viz::tr("2D on save"), labels, [this, choices](std::optional<std::size_t> picked) {
       if (picked) set_fill("fill_holes_2d", choices[*picked].first);
     }, now);
   }, tui::PredicateFn{}, fills);
-  add<tui::ActionItem>("u", "지도 내려놓기 (unload)", [this] { done("내려놓기", model_.unload(), "지도를 내려놓았습니다"); });
+  add<tui::ActionItem>("u", srf_viz::tr("Unload the map"), [this] { done(srf_viz::tr("Unload"), model_.unload(), srf_viz::tr("The map is unloaded")); });
   shown_maps_ = model_.maps();
-  if (shown_maps_.empty()) add<tui::InfoItem>("저장된 지도가 없습니다 (map_list)");
+  if (shown_maps_.empty()) add<tui::InfoItem>(srf_viz::tr("No saved maps (map_list)"));
   for (std::size_t i = 0; i < shown_maps_.size(); ++i) {
     const std::string name = shown_maps_[i].name;  // 글 = 이름 · origin/id (web · Qt 와 같다)
     add<tui::ActionItem>(i < 9 ? std::to_string(i + 1) : std::string(), name + map_id_text(shown_maps_, name, false), [this, name] { open_map(name); });
@@ -87,13 +88,13 @@ tui::Lines SlamPage::center_lines() {
       lines.push_back({.text = label, .figure = core::Wave{core::steps(loop_.history(key))}, .value = core::DeviceStatus::value(*loop, key), .note = std::move(note)});
     };
     count("keyframe", "keyframes", "");
-    count("loop", "loop_closures", "찾아봄 " + core::DeviceStatus::value(*loop, "loop_attempts"));
+    count("loop", "loop_closures", srf_viz::i18n::text("tried %s", core::DeviceStatus::value(*loop, "loop_attempts").c_str()));
   }
-  lines.push_back({.text = "불러온 지도", .value = value(model_.loaded_map())});
-  lines.push_back({.text = "지도 상태", .value = value(model_.map_status())});
-  lines.push_back({.text = "충돌 감시", .value = value(model_.collision_status())});
+  lines.push_back({.text = srf_viz::tr("Loaded map"), .value = value(model_.loaded_map())});
+  lines.push_back({.text = srf_viz::tr("Map state"), .value = value(model_.map_status())});
+  lines.push_back({.text = srf_viz::tr("Collision monitor"), .value = value(model_.collision_status())});
   lines.push_back({""});
-  lines.push_back({"지도 " + std::to_string(shown_maps_.size()) + "개 — 고르면 불러오기 · 지우기", core::Tone::Dim});
+  lines.push_back({srf_viz::i18n::text("%zu maps. Choose one to load or delete it", shown_maps_.size()), core::Tone::Dim});
   if (!robot_.empty()) {
     using Kind = SlamConfig::Row::Kind;
     for (const auto& row : config_.rows()) {
@@ -106,30 +107,30 @@ tui::Lines SlamPage::center_lines() {
 }
 
 void SlamPage::open_map(const std::string& name) {
-  app_.ui().select(name, {"불러오기", "지우기"}, [this, name](std::optional<std::size_t> picked) {
+  app_.ui().select(name, {srf_viz::tr("Load"), srf_viz::tr("Delete")}, [this, name](std::optional<std::size_t> picked) {
     if (!picked) return;
     if (*picked == 0) {
-      done("불러오기", model_.load(name), name + " 을(를) 불러오는 중");
+      done(srf_viz::tr("Load"), model_.load(name), srf_viz::i18n::text("loading %s", name.c_str()));
       return;
     }
     core::ConfirmSpec spec;
-    spec.title = "지도 지우기";
-    spec.body = {"로봇에 저장된 지도 \"" + name + "\" 을(를) 지웁니다. 되돌릴 수 없습니다."};
-    spec.question = "지울까요?";
+    spec.title = srf_viz::tr("Delete the map");
+    spec.body = {srf_viz::i18n::text("Deletes the map saved on the robot: %s. This cannot be undone.", name.c_str())};
+    spec.question = srf_viz::tr("Delete it?");
     spec.danger = true;
     app_.ui().confirm(spec, [this, name](bool yes) {
-      if (yes) done("지우기", model_.remove(name), name + " 을(를) 지웠습니다");
+      if (yes) done(srf_viz::tr("Delete"), model_.remove(name), srf_viz::i18n::text("Deleted: %s", name.c_str()));
     });
   });
 }
 
 void SlamPage::save() {
   core::InputSpec spec;
-  spec.title = "지도 저장";
-  spec.body = {"비워 두면 로봇이 이름을 붙입니다."};
-  spec.prompt = "이름";
+  spec.title = srf_viz::tr("Save the map");
+  spec.body = {srf_viz::tr("Empty: the robot names it.")};
+  spec.prompt = srf_viz::tr("Name");
   app_.ui().input(spec, [this](std::optional<std::string> name) {
-    if (name) done("저장", model_.save(*name), "저장했습니다" + (name->empty() ? std::string() : ": " + *name));
+    if (name) done(srf_viz::tr("Save"), model_.save(*name), srf_viz::tr("Saved") + (name->empty() ? std::string() : ": " + *name));
   });
 }
 

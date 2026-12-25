@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "srf_engine/util/json.hpp"
+#include "srf_engine/util/i18n.hpp"
 
 namespace srf_nav::viz {
 
@@ -78,15 +79,15 @@ inline std::string plugins_text(const std::string& json, bool planner) {
   std::string text, ids, all;
   for (const auto& item : loaded) ids += (ids.empty() ? "" : ", ") + item["id"].as_string();
   if (planner) {
-    text = loaded.front()["id"].as_string() + " (" + loaded.front()["description"].as_string() + ") — 목록: " + ids;
+    text = loaded.front()["id"].as_string() + " (" + srf_engine::i18n::tr(loaded.front()["description"].as_string().c_str()) + ") · " + srf_engine::i18n::text("all: %s", ids.c_str());
   } else {
-    for (const auto& item : loaded) text += (text.empty() ? "" : ", ") + item["id"].as_string() + ": " + item["description"].as_string();
+    for (const auto& item : loaded) text += (text.empty() ? "" : ", ") + item["id"].as_string() + ": " + srf_engine::i18n::tr(item["description"].as_string().c_str());
   }
   for (const auto& item : (*parsed)["available"].as_array()) {
     const std::string type = item["type"].as_string();
     all += (all.empty() ? "" : ", ") + type.substr(type.rfind(':') == std::string::npos ? 0 : type.rfind(':') + 1);
   }
-  return all.empty() ? text : text + " · 쓸 수 있는: " + all;
+  return all.empty() ? text : text + " · " + srf_engine::i18n::text("available: %s", all.c_str());
 }
 
 }  // namespace srf_nav::viz

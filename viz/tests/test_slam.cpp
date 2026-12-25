@@ -67,22 +67,22 @@ SRF_TEST(slam_page_lists_maps_toggles_saves_and_confirms_delete) {
   robot.publish("map_list", msgs::String{R"([{"name":"office","origin":"","id":""},{"name":"lab","origin":"abcdef0123456789","id":"0123456789abcdef"}])"}, srf_engine::QOS_LATCHED);
 
   drive.press("s");  // 탭 글자 = 바로 그 탭
-  CHECK(drive.shows("메인 › SLAM · 지도"));
+  CHECK(drive.shows("Main › SLAM · maps"));
   CHECK(until(drive, [&] { return drive.shows("2) lab · abcdef/012345"); }));
-  CHECK(drive.shows("저장된 지도가 없습니다") == false);
+  CHECK(drive.shows("No saved maps") == false);
 
   drive.press("t");  // 항목 키 = 바로 실행: SLAM 켜기 → set_slam_mode "mapping"
-  CHECK(until(drive, [&] { return get(mode) == "mapping" && drive.shows("SLAM 을 켰습니다"); }));
+  CHECK(until(drive, [&] { return get(mode) == "mapping" && drive.shows("SLAM is on"); }));
 
   drive.press("s").type("first").press("enter");  // 저장 이름
-  CHECK(until(drive, [&] { return get(saved) == "first" && drive.shows("저장했습니다: first"); }));
+  CHECK(until(drive, [&] { return get(saved) == "first" && drive.shows("Saved: first"); }));
 
   drive.press("1").press("enter");
   drive.press("enter");  // office → 불러오기
-  CHECK(until(drive, [&] { return get(loaded) == "office" && drive.shows("불러오는 중"); }));
+  CHECK(until(drive, [&] { return get(loaded) == "office" && drive.shows("loading office"); }));
 
   drive.press("2").press("enter").press("down").press("enter");  // lab → 지우기 → 확인 창
-  CHECK(drive.shows("지울까요?"));
+  CHECK(drive.shows("Delete it?"));
   drive.press("n");  // 아니오 → 안 지운다
   std::this_thread::sleep_for(50ms);
   CHECK(get(deleted).empty());
@@ -150,9 +150,9 @@ SRF_TEST(slam_config_reads_the_nodes_of_the_running_app) {
   app.install(std::make_unique<srf_nav::viz::SlamTuiPlugin>());
   srf_viz::tui::TuiDriver drive(app, 140, 50);
   drive.press("s");
-  CHECK(until(drive, [&] { return drive.shows("my_slam") && drive.shows("Closer") && drive.shows("아직 안 쓴다") && drive.shows("3D 면 채우기: 0.3 m 까지"); }));
+  CHECK(until(drive, [&] { return drive.shows("my_slam") && drive.shows("Closer") && drive.shows("아직 안 쓴다") && drive.shows("Fill 3D on save: up to 0.3 m"); }));
   drive.press("f").press("down").press("enter");  // 작은 구멍만 → 전부
-  CHECK(until(drive, [&] { return drive.shows("3D 면 채우기: 전부"); }));
+  CHECK(until(drive, [&] { return drive.shows("Fill 3D on save: All of it"); }));
   CHECK_EQ(std::string("full"), slam.get_parameter_as<std::string>("fill_holes_3d"));
   stop = true;
   driver.join();

@@ -19,6 +19,7 @@
 #include "srf_nav/codecs.hpp"
 #include "srf_map/map_srv.hpp"
 #include "srf_nav/msgs.hpp"
+#include "srf_viz/core/i18n.hpp"
 #include "srf_viz/web/context_link.hpp"
 #include "srf_viz/web/web_rpc.hpp"
 
@@ -106,7 +107,7 @@ void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
     srf_engine::Json result = srf_engine::Json::object();
     if (poses.empty()) {
       result["accepted"] = false;
-      result["error"] = "poses가 비어 있다";
+      result["error"] = srf_viz::tr("No waypoints");
       return result;
     }
     const auto goal = nav->through->send_goal(NavigateThroughPosesGoal{poses, ""});
@@ -122,7 +123,7 @@ void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
     srf_engine::Json result = srf_engine::Json::object();
     if (poses.empty()) {
       result["accepted"] = false;
-      result["error"] = "poses가 비어 있다";
+      result["error"] = srf_viz::tr("No waypoints");
       return result;
     }
     const auto handle = nav->path_through->send_goal(
@@ -253,7 +254,7 @@ void add_map_topics(srf_viz::web::VizWebHost& host) {
 
 }  // namespace
 
-NavigationWebPlugin::NavigationWebPlugin() : VizWebPlugin({"navigation", "Navigation", "/plugins/navigation.js"}) {}
+NavigationWebPlugin::NavigationWebPlugin() : VizWebPlugin({"navigation", srf_viz::i18n::tr_later("Navigation"), "/plugins/navigation.js"}) {}
 
 void NavigationWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
@@ -262,7 +263,7 @@ void NavigationWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   add_navigation_rpc(host.rpc(), host.context());
 }
 
-SlamWebPlugin::SlamWebPlugin() : VizWebPlugin({"slam", "SLAM / Map", "/plugins/slam.js"}) {}
+SlamWebPlugin::SlamWebPlugin() : VizWebPlugin({"slam", srf_viz::i18n::tr_later("SLAM / Map"), "/plugins/slam.js"}) {}
 
 void SlamWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
@@ -275,7 +276,7 @@ void SlamWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   });
 }
 
-MapEditorWebPlugin::MapEditorWebPlugin() : VizWebPlugin({"mapeditor", "Map Editor", "/plugins/mapeditor.js"}) {}
+MapEditorWebPlugin::MapEditorWebPlugin() : VizWebPlugin({"mapeditor", srf_viz::i18n::tr_later("Map editor"), "/plugins/mapeditor.js"}) {}
 
 void MapEditorWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
