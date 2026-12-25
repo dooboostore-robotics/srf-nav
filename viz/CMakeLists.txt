@@ -5,11 +5,16 @@
 #
 # core/  — Qt · 웹 · 터미널이 같이 쓰는 화면과 상관없는 모델 · 글 규칙 (srf_nav::viz_core)
 # qt/    — Qt 패널 (srf_nav::viz_qt)   web/ — 웹 패널 (srf_nav::viz_web)   tui/ — 터미널 화면 (srf_nav::viz_tui)   tests/ — 시험
+if(TARGET srf_map::srf_map)  # the SLAM panel and the map editor use srf-map's viz: added here whatever order the app adds the two in
+  get_target_property(_srf_nav_viz_map_dir srf_map SOURCE_DIR)
+  add_subdirectory(${_srf_nav_viz_map_dir}/viz ${CMAKE_CURRENT_BINARY_DIR}/srf_map_viz)
+endif()
+
 if(TARGET srf_viz::core AND TARGET srf_nav::srf_nav AND NOT TARGET srf_nav_viz_core)
-  add_library(srf_nav_viz_core STATIC core/map_catalog_model.cpp core/map_copy.cpp core/nav_actions.cpp core/navigation_model.cpp core/slam_config.cpp)
+  add_library(srf_nav_viz_core STATIC core/nav_actions.cpp core/navigation_model.cpp core/slam_model.cpp)
   add_library(srf_nav::viz_core ALIAS srf_nav_viz_core)
   target_include_directories(srf_nav_viz_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-  target_link_libraries(srf_nav_viz_core PUBLIC srf_viz::core srf_nav::srf_nav)
+  target_link_libraries(srf_nav_viz_core PUBLIC srf_viz::core srf_map::viz_core srf_nav::srf_nav)
   target_compile_options(srf_nav_viz_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
@@ -18,7 +23,7 @@ if(TARGET srf_viz::qt AND TARGET srf_nav_viz_core AND TARGET srf_nav::srf_nav AN
   add_library(srf_nav::viz_qt ALIAS srf_nav_viz_qt)
   set_target_properties(srf_nav_viz_qt PROPERTIES AUTOMOC ON)
   target_include_directories(srf_nav_viz_qt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/qt)
-  target_link_libraries(srf_nav_viz_qt PUBLIC srf_viz::qt srf_nav::viz_core srf_nav::srf_nav)
+  target_link_libraries(srf_nav_viz_qt PUBLIC srf_viz::qt srf_map::viz_qt srf_nav::viz_core srf_nav::srf_nav)
   target_compile_options(srf_nav_viz_qt PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
@@ -26,7 +31,7 @@ if(TARGET srf_viz::web AND TARGET srf_nav_viz_core AND TARGET srf_nav::srf_nav A
   add_library(srf_nav_viz_web STATIC web/srf_nav_web_plugins.cpp)
   add_library(srf_nav::viz_web ALIAS srf_nav_viz_web)
   target_include_directories(srf_nav_viz_web PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/web)
-  target_link_libraries(srf_nav_viz_web PUBLIC srf_viz::web srf_nav::viz_core srf_nav::srf_nav)
+  target_link_libraries(srf_nav_viz_web PUBLIC srf_viz::web srf_map::viz_web srf_nav::viz_core srf_nav::srf_nav)
   target_compile_definitions(srf_nav_viz_web PRIVATE SRF_NAV_VIZ_WEB_WWW="${CMAKE_CURRENT_SOURCE_DIR}/web/www")
   target_compile_options(srf_nav_viz_web PRIVATE -Wall -Wextra -Wpedantic)
 endif()

@@ -641,7 +641,7 @@ export function init(host) {
   function toggle(next) {
     if (next === 'pose' && slamMode === 'idle') {
       setLevel(status, tr('Load a map first (localization). Initialpose Estimate does nothing while idle'), 'bad');
-      host.toast(tr('Load a map in the SLAM / Map panel first, then use Initialpose Estimate'));
+      host.toast(tr('Load a map in the Map panel first, then use Initialpose Estimate'));
       mode = '';
       disarm();
       updateUi();

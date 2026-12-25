@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "core/nav_text.hpp"
+#include "core/map_text.hpp"  // srf-map
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/util/base64.hpp"
 #include "srf_engine/util/json.hpp"
@@ -273,7 +273,7 @@ void MapEditorPlugin::refresh_list() {
   const QString keep = map_combo_->currentText();
   QSignalBlocker blocker(map_combo_);
   map_combo_->clear();
-  for (const auto& map : map_entries(text)) map_combo_->addItem(QString::fromStdString(map.name));
+  for (const auto& map : srf_map::viz::map_entries(text)) map_combo_->addItem(QString::fromStdString(map.name));
   const int index = map_combo_->findText(keep);
   if (index >= 0) map_combo_->setCurrentIndex(index);
 }

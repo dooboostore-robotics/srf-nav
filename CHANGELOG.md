@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The SLAM / Map panel (web, Qt, terminal) is two panels: **SLAM** here (on/off, state, setup in use, collision monitor) and **Map** in srf-map (id `maps`: load, unload, save, delete, copy, filling when saving). Apps add `"maps"` to their plugins to keep the map buttons. A map copy takes `keyframe_clouds.bin` too.
+
 ### Fixed
 
 - Web viewer, SLAM / Map panel: after Start or Stop SLAM the state stayed orange (`slam_mode: mapping`) although it had changed.
