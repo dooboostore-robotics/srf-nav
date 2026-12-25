@@ -1,4 +1,4 @@
-import { tr } from '../i18n.js';
+import { say, t, tr } from '../i18n.js';
 import { button, buttonRow, row, setLevel, numberDialog } from './util.js';
 
 // ---- 지도 표시 · 지도 도구 (srf-viz 코어에서 옮겨 왔다) ----
@@ -397,7 +397,7 @@ function draw3dGoal() {
 
 function sendGoal(x, y, yaw = 0, preview = false, z = 0) {
   nav.lastGoal = { x, y, yaw, preview, z };
-  host.noteReferenceOnly(preview ? tr('srf-nav.navigation.preview_path') : tr('srf-nav.navigation.goal'));
+  host.noteReferenceOnly(preview ? t('srf-nav.navigation.preview_path') : t('srf-nav.navigation.goal'));
   return host.rpc(preview ? 'nav/compute_path_to_pose' : 'nav/navigate_to_pose', { x, y, yaw, z })
     .then((response) => {
       if (!response.accepted) throw new Error(response.error || tr('srf-nav.navigation.goal_rejected'));
@@ -433,7 +433,7 @@ nav.sendDraft = (preview = nav.lastGoal?.preview) => {
   if (nav.mode) nav.onSent();
 };
 nav.sendWaypoints = (preview) => {
-  host.noteReferenceOnly(tr('srf-nav.navigation.waypoints_3'));
+  host.noteReferenceOnly(t('srf-nav.navigation.waypoints_3'));
   return host.rpc(preview ? 'nav/compute_path_through_poses' : 'nav/navigate_through_poses', {
     poses: nav.waypoints.map(({ x, y, yaw }) => ({ x, y, yaw })),
   }).then((response) => {
@@ -444,7 +444,7 @@ nav.sendWaypoints = (preview) => {
 // 취소 · 정지는 대상 모두에게 — 로봇마다 그 로봇의 이동 목표를 모두 (다른 패널 · App 이 보낸 것까지)
 nav.cancel = () => host.rpcTargets('nav/cancel').then((replies) => {
   const failed = replies.filter((reply) => reply.error);
-  if (failed.length) host.toast(tr('srf-nav.navigation.cancel_failed', failed.map((reply) => `${host.appLabel(reply.origin) || tr('srf-nav.common.robot')} ${reply.error.message}`).join(' · ')));
+  if (failed.length) host.toast(t('srf-nav.navigation.cancel_failed', t((tr) => failed.map((reply) => `${host.appLabel(reply.origin) || tr('srf-nav.common.robot')} ${reply.error.message}`).join(' · '))));
   return { ok: !failed.length, canceled: replies.some((reply) => reply.value?.canceled) };
 });
 
@@ -535,18 +535,18 @@ function addNavigationDisplays(viewerHost) {
 
   for (const name of ['global_costmap/costmap_voxels', 'local_costmap/costmap_voxels']) host.onTopic(name, () => {}, { kind: 21, qos: 'latched' });  // 로봇이 낼 때만 온다 (voxel_layer)
   host.addOverlay({
-    key: 'global_costmap', topics: ['global_costmap/costmap', 'global_costmap/costmap_voxels'], label: tr('srf-nav.navigation.global_costmap'), color: COSTMAP_LEGEND, visible: false, order: 20,
+    key: 'global_costmap', topics: ['global_costmap/costmap', 'global_costmap/costmap_voxels'], label: t('srf-nav.navigation.global_costmap'), color: COSTMAP_LEGEND, visible: false, order: 20,
     draw2d() { host.draw.grid2d('global_costmap/costmap', costmapCanvas, 0.55); },
     draw3d(ctx, info) { host.draw.grid3d('global_costmap/costmap', costmapCanvas, 0.6); drawVoxels3d('global_costmap/costmap_voxels', info); },
   });
   host.addOverlay({
-    key: 'local_costmap', topics: ['local_costmap/costmap', 'local_costmap/costmap_voxels'], label: tr('srf-nav.navigation.local_costmap'), color: COSTMAP_LEGEND, visible: false, order: 21,
+    key: 'local_costmap', topics: ['local_costmap/costmap', 'local_costmap/costmap_voxels'], label: t('srf-nav.navigation.local_costmap'), color: COSTMAP_LEGEND, visible: false, order: 21,
     draw2d() { host.draw.grid2d('local_costmap/costmap', costmapCanvas, 0.6); },
     draw3d(ctx, info) { host.draw.grid3d('local_costmap/costmap', costmapCanvas, 0.7); drawVoxels3d('local_costmap/costmap_voxels', info); },
   });
   // 밝은 지도 위에서도 보이게 굵게 (파랑은 지도 · 셀 선과 묻혔다)
-  host.addOverlay({ key: 'path', topics: ['plan'], label: tr('srf-nav.navigation.plan'), color: PLAN_COLOR, order: 30, draw2d: in2d(() => drawPath(host.latest('plan'), PLAN_COLOR, 3, true)), draw3d: in3d(() => draw3dPath(host.latest('plan'), PLAN_COLOR, 3)) });
-  host.addOverlay({ key: 'local_plan', topics: ['local_plan'], label: tr('srf-nav.navigation.local_plan'), color: '#54d18c', order: 31, draw2d: in2d(() => drawPath(host.latest('local_plan'), '#54d18c', 1.5)), draw3d: in3d(() => draw3dPath(host.latest('local_plan'), '#54d18c', 1.5)) });
+  host.addOverlay({ key: 'path', topics: ['plan'], label: t('srf-nav.navigation.plan'), color: PLAN_COLOR, order: 30, draw2d: in2d(() => drawPath(host.latest('plan'), PLAN_COLOR, 3, true)), draw3d: in3d(() => draw3dPath(host.latest('plan'), PLAN_COLOR, 3)) });
+  host.addOverlay({ key: 'local_plan', topics: ['local_plan'], label: t('srf-nav.navigation.local_plan'), color: '#54d18c', order: 31, draw2d: in2d(() => drawPath(host.latest('local_plan'), '#54d18c', 1.5)), draw3d: in3d(() => draw3dPath(host.latest('local_plan'), '#54d18c', 1.5)) });
   host.addOverlay({ order: 50, order3d: 50, draw2d: in2d(() => { drawGoal(); drawWaypoints2d(); }), draw3d: in3d(draw3dWaypoints) });
   host.addOverlay({ order3d: 70, draw3d: in3d(draw3dGoal) });
   // localization 인데 아직 map→odom 이 없다: 위에 안내
@@ -566,8 +566,8 @@ function addNavigationDisplays(viewerHost) {
 
 export function init(host) {
   addNavigationDisplays(host);
-  const body = host.addPanel(tr('srf-nav.common.navigation'), { route: 'targets', routeNote: tr('srf-nav.navigation.goals_initialpose_waypoints_only_to') });
-  const status = row(body, tr('srf-nav.navigation.goal_2'));
+  const body = host.addPanel(t('srf-nav.common.navigation'), { route: 'targets', routeNote: t('srf-nav.navigation.goals_initialpose_waypoints_only_to') });
+  const status = row(body, t('srf-nav.navigation.goal_2'));
   // 대상이 여럿이면 로봇마다 goal 상태 한 줄 — 위 칸은 기준 ★ 것
   const perTarget = document.createElement('div');
   perTarget.className = 'muted';
@@ -594,40 +594,40 @@ export function init(host) {
   // ---- 위치 ----
   const poseTitle = document.createElement('div');
   poseTitle.className = 'muted';
-  poseTitle.textContent = tr('srf-nav.navigation.position_localization');
+  say(poseTitle, t('srf-nav.navigation.position_localization'));
   body.append(poseTitle);
   const poseRow = buttonRow(body);
-  const poseButton = button(poseRow, tr('srf-nav.navigation.initialpose_estimate'), () => toggle('pose'));
-  const cancelButton = button(poseRow, tr('srf-nav.navigation.cancel_stop'), async () => {
+  const poseButton = button(poseRow, t('srf-nav.navigation.initialpose_estimate'), () => toggle('pose'));
+  const cancelButton = button(poseRow, t('srf-nav.navigation.cancel_stop'), async () => {
     nav.waypoints = [];
     nav.lastGoal = null;  // 목표 표식 (놓아 둔 것 포함) 도 지운다
     const { ok, canceled } = await nav.cancel();
-    setLevel(status, !ok ? tr('srf-nav.navigation.some_robots_did_not_get') : canceled ? tr('srf-nav.navigation.cancel_requested') : tr('srf-nav.navigation.there_is_no_goal_to'), ok ? 'warn' : 'bad');
+    setLevel(status, !ok ? t('srf-nav.navigation.some_robots_did_not_get') : canceled ? t('srf-nav.navigation.cancel_requested') : t('srf-nav.navigation.there_is_no_goal_to'), ok ? 'warn' : 'bad');
   }, 'danger');
 
   // ---- 단일 목표 ----
   const singleTitle = document.createElement('div');
   singleTitle.className = 'muted';
-  singleTitle.textContent = tr('srf-nav.navigation.one_goal_click_the_map');
+  say(singleTitle, t('srf-nav.navigation.one_goal_click_the_map'));
   body.append(singleTitle);
   const singleRow = buttonRow(body);
   // 3D 탭에 놓아 둔 목표 (draft) 가 있으면 같은 버튼이 그것을 보낸다 (Enter 는 놓을 때 고른 쪽)
-  const previewButton = button(singleRow, tr('srf-nav.navigation.preview_path'), () => (nav.lastGoal?.draft ? nav.sendDraft(true) : toggle('preview')));
-  const moveButton = button(singleRow, tr('srf-nav.navigation.go'), () => (nav.lastGoal?.draft ? nav.sendDraft(false) : toggle('move')), 'primary');
+  const previewButton = button(singleRow, t('srf-nav.navigation.preview_path'), () => (nav.lastGoal?.draft ? nav.sendDraft(true) : toggle('preview')));
+  const moveButton = button(singleRow, t('srf-nav.navigation.go'), () => (nav.lastGoal?.draft ? nav.sendDraft(false) : toggle('move')), 'primary');
 
   // ---- 멀티 목표 ----
   const multiTitle = document.createElement('div');
   multiTitle.className = 'muted';
-  multiTitle.textContent = tr('srf-nav.navigation.several_goals_waypoints');
+  say(multiTitle, t('srf-nav.navigation.several_goals_waypoints'));
   body.append(multiTitle);
   const multiRow = buttonRow(body);
-  const waypointButton = button(multiRow, tr('srf-nav.navigation.add_waypoints'), () => toggle('waypoint'));
-  const multiPreview = button(multiRow, tr('srf-nav.navigation.preview_path'), () => sendMulti(true));
-  const multiGo = button(multiRow, tr('srf-nav.navigation.start'), () => sendMulti(false), 'primary');
-  const clearButton = button(multiRow, tr('srf-nav.navigation.clear'), async () => {
+  const waypointButton = button(multiRow, t('srf-nav.navigation.add_waypoints'), () => toggle('waypoint'));
+  const multiPreview = button(multiRow, t('srf-nav.navigation.preview_path'), () => sendMulti(true));
+  const multiGo = button(multiRow, t('srf-nav.navigation.start'), () => sendMulti(false), 'primary');
+  const clearButton = button(multiRow, t('srf-nav.navigation.clear'), async () => {
     nav.waypoints = [];
     await nav.cancel();
-    setLevel(status, tr('srf-nav.navigation.waypoints_cleared'), 'warn');
+    setLevel(status, t('srf-nav.navigation.waypoints_cleared'), 'warn');
     updateUi();
   });
   const countLabel = document.createElement('div');
@@ -640,8 +640,8 @@ export function init(host) {
 
   function toggle(next) {
     if (next === 'pose' && slamMode === 'idle') {
-      setLevel(status, tr('srf-nav.navigation.load_a_map_first_localization'), 'bad');
-      host.toast(tr('srf-nav.navigation.load_a_map_in_the'));
+      setLevel(status, t('srf-nav.navigation.load_a_map_first_localization'), 'bad');
+      host.toast(t('srf-nav.navigation.load_a_map_in_the'));
       mode = '';
       disarm();
       updateUi();
@@ -657,16 +657,16 @@ export function init(host) {
   async function sendMulti(preview) {
     const count = nav.waypoints.length;
     if (count === 0) {
-      setLevel(status, tr('srf-nav.navigation.no_waypoints_click_the_map'), 'warn');
+      setLevel(status, t('srf-nav.navigation.no_waypoints_click_the_map'), 'warn');
       return;
     }
     if (slamMode !== 'localization') {
-      setLevel(status, tr('srf-nav.navigation.load_a_map_first_localization_2'), 'warn');
+      setLevel(status, t('srf-nav.navigation.load_a_map_first_localization_2'), 'warn');
       return;
     }
     try {
       await nav.sendWaypoints(preview);
-      setLevel(status, preview ? tr('srf-nav.navigation.preview_of_waypoints_the_robot_2', count) : tr('srf-nav.navigation.started_with_waypoints_3', count),
+      setLevel(status, preview ? t('srf-nav.navigation.preview_of_waypoints_the_robot_2', count) : t('srf-nav.navigation.started_with_waypoints_3', count),
                preview ? 'warn' : 'ok');
     } catch (error) {
       setLevel(status, `navigation: ${error.message}`, 'bad');
@@ -684,18 +684,18 @@ export function init(host) {
     clearButton.disabled = count === 0;
 
     if (mode === 'pose') {
-      hint.textContent = tr('srf-nav.navigation.press_and_drag_on_the');
+      say(hint, t('srf-nav.navigation.press_and_drag_on_the'));
     } else if (mode === 'preview') {
-      hint.textContent = `${tr('srf-nav.navigation.click_the_map_only_plans')} · ${tr('srf-nav.navigation.3d_view_press_and_drag')}`;
+      say(hint, t((tr) => `${tr('srf-nav.navigation.click_the_map_only_plans')} · ${tr('srf-nav.navigation.3d_view_press_and_drag')}`));
     } else if (mode === 'move') {
-      hint.textContent = `${tr('srf-nav.navigation.click_the_map_goes_to')} · ${tr('srf-nav.navigation.3d_view_press_and_drag')}`;
+      say(hint, t((tr) => `${tr('srf-nav.navigation.click_the_map_goes_to')} · ${tr('srf-nav.navigation.3d_view_press_and_drag')}`));
     } else if (mode === 'waypoint') {
-      hint.textContent = tr('srf-nav.navigation.click_the_map_adds_a');
+      say(hint, t('srf-nav.navigation.click_the_map_adds_a'));
     } else {
-      hint.textContent = tr('srf-nav.navigation.choose_a_mode_position_one');
+      say(hint, t('srf-nav.navigation.choose_a_mode_position_one'));
     }
-    countLabel.textContent = tr('srf-nav.navigation.waypoints_4', count) +
-      (slamMode === 'localization' ? '' : ` · SLAM: ${slamMode}`);
+    say(countLabel, t((tr) => tr('srf-nav.navigation.waypoints_4', count) +
+      (slamMode === 'localization' ? '' : ` · SLAM: ${slamMode}`)));
   }
 
   nav.onSent = () => {  // 목표 · 위치는 한 번 보내면 모드를 끈다 (웨이포인트는 계속)
@@ -734,11 +734,11 @@ export function init(host) {
     const wrapper = document.createElement('div');
     wrapper.className = 'moveit-field';
     const name = document.createElement('label');
-    name.textContent = label;
+    say(name, label);
     const field = document.createElement('button');
     field.type = 'button';
     field.className = 'value-button';
-    field.title = tr('srf-nav.navigation.click_to_change_it');
+    say(field, t('srf-nav.navigation.click_to_change_it'), 'title');
     let current = Number(value);
     let edited = false;
     const render = () => {
@@ -791,20 +791,20 @@ export function init(host) {
       const results = [...(global.results || []), ...(local.results || [])];
       const failed = results.find((item) => !item.successful);
       if (failed) {
-        setLevel(status, tr('srf-nav.navigation.costmap_not_changed_2', failed.reason), 'bad');
+        setLevel(status, t('srf-nav.navigation.costmap_not_changed_2', failed.reason), 'bad');
         return;
       }
-      setLevel(status, tr('srf-nav.navigation.costmap_changed'), 'ok');
+      setLevel(status, t('srf-nav.navigation.costmap_changed'), 'ok');
       costmapState.textContent =
         `g ${globalInflation.value} m / ${globalScaling.value} · ` +
         `l ${localInflation.value} m / ${localScaling.value} / ` +
         `${localWidth.value}x${localHeight.value} m`;
     } catch (error) {
-      setLevel(status, tr('srf-nav.navigation.costmap_not_changed_2', error.message), 'bad');
+      setLevel(status, t('srf-nav.navigation.costmap_not_changed_2', error.message), 'bad');
     }
   }
 
-  button(costmapRow, tr('srf-nav.navigation.apply_costmap'), applyCostmap, 'primary');
+  button(costmapRow, t('srf-nav.navigation.apply_costmap'), applyCostmap, 'primary');
   body.append(costmapState);
 
   (async () => {
@@ -823,7 +823,7 @@ export function init(host) {
       assign(localWidth, local.values, 'width');
       assign(localHeight, local.values, 'height');
     } catch (error) {
-      setLevel(status, tr('srf-nav.navigation.cannot_read_the_costmap_values', error.message), 'warn');
+      setLevel(status, t('srf-nav.navigation.cannot_read_the_costmap_values', error.message), 'warn');
     }
   })();
 
@@ -833,23 +833,23 @@ export function init(host) {
     const list = async (node) => {
       const { loaded = [], available = [] } = await host.rpc('nav/list_plugins', { node });
       const all = available.map((item) => String(item.type).split('::').pop()).join(', ');
-      return { loaded, tail: all ? ` · ${tr('srf-nav.common.available', all)}` : '' };
+      return { loaded, tail: all ? t((tr) => ` · ${tr('srf-nav.common.available', all)}`) : '' };
     };
     try {
       const { loaded, tail } = await list('planner_server');
       // planner_id 를 비운 목표는 이름 순 첫 플러그인 (planner_server: std::map 의 begin = loaded 첫째)
       const first = loaded[0];
-      plannerRow.textContent = first
-        ? `${first.id} (${tr(first.description)}) · ${tr('srf-nav.common.all', loaded.map((item) => item.id).join(', '))}${tail}`
-        : '-';
+      say(plannerRow, first
+        ? t((tr) => `${first.id} (${tr(first.description)}) · ${tr('srf-nav.common.all', loaded.map((item) => item.id).join(', '))}${tr(tail)}`)
+        : '-');
     } catch (error) {
-      plannerRow.textContent = tr('srf-nav.navigation.cannot_read', error.message);
+      say(plannerRow, t('srf-nav.navigation.cannot_read', error.message));
     }
     try {
       const { loaded, tail } = await list('controller_server');
-      controllerRow.textContent = loaded.length ? loaded.map((item) => `${item.id}: ${tr(item.description)}`).join(', ') + tail : '-';
+      say(controllerRow, loaded.length ? t((tr) => loaded.map((item) => `${item.id}: ${tr(item.description)}`).join(', ') + tr(tail)) : '-');
     } catch (error) {
-      controllerRow.textContent = tr('srf-nav.navigation.cannot_read', error.message);
+      say(controllerRow, t('srf-nav.navigation.cannot_read', error.message));
     }
   })();
 

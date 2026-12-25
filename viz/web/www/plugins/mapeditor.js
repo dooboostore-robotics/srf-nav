@@ -1,4 +1,4 @@
-import { tr } from '../i18n.js';
+import { t, tr } from '../i18n.js';
 import { button, buttonRow, element, row, setLevel } from './util.js';
 
 // 지도 편집기: 지도 목록에서 하나를 불러와 셀을 칠하고, 덮어쓰기(원본은 map.pgm.bak) 또는 새 이름으로 저장한다.
@@ -34,28 +34,28 @@ function toBase64(bytes) {
 }
 
 export function init(host) {
-  const view = host.addView({ id: 'mapeditor', title: tr('srf-nav.common.map_editor') });
-  const body = host.addPanel(tr('srf-nav.common.map_editor'));
-  const status = row(body, tr('srf-nav.mapeditor.status'));
-  setLevel(status, tr('srf-nav.mapeditor.choose_a_map'));
+  const view = host.addView({ id: 'mapeditor', title: t('srf-nav.common.map_editor') });
+  const body = host.addPanel(t('srf-nav.common.map_editor'));
+  const status = row(body, t('srf-nav.mapeditor.status'));
+  setLevel(status, t('srf-nav.mapeditor.choose_a_map'));
 
   const select = element('select');
   const field = element('div', 'field');
-  field.append(element('label', '', tr('srf-nav.mapeditor.map_2')), select);
+  field.append(element('label', '', t('srf-nav.mapeditor.map_2')), select);
   body.append(field);
   const tool = element('select');
-  for (const [value, label] of [['occupied', tr('srf-nav.mapeditor.obstacle_black')], ['free', tr('srf-nav.mapeditor.free_white')], ['unknown', tr('srf-nav.mapeditor.unknown_gray')], ['start', tr('srf-nav.mapeditor.start_of_the_robot_click')]]) {
+  for (const [value, label] of [['occupied', t('srf-nav.mapeditor.obstacle_black')], ['free', t('srf-nav.mapeditor.free_white')], ['unknown', t('srf-nav.mapeditor.unknown_gray')], ['start', t('srf-nav.mapeditor.start_of_the_robot_click')]]) {
     const option = element('option', '', label);
     option.value = value;
     tool.append(option);
   }
   const toolField = element('div', 'field');
-  toolField.append(element('label', '', tr('srf-nav.common.tool')), tool);
+  toolField.append(element('label', '', t('srf-nav.common.tool')), tool);
   body.append(toolField);
   const size = element('input');
   size.type = 'range'; size.min = 1; size.max = 15; size.value = 3;
   const sizeField = element('div', 'field');
-  sizeField.append(element('label', '', tr('srf-nav.mapeditor.brush')), size);
+  sizeField.append(element('label', '', t('srf-nav.mapeditor.brush')), size);
   body.append(sizeField);
   const buttons = buttonRow(body);
 
@@ -63,7 +63,7 @@ export function init(host) {
   yamlBox.rows = 9; yamlBox.spellcheck = false;
   yamlBox.style.cssText = 'width:100%; font-family:monospace; margin-top:6px; box-sizing:border-box;';
   yamlBox.placeholder = 'map.yaml (resolution · origin · thresholds)';
-  body.append(element('div', 'muted', `map.yaml: ${tr('srf-nav.mapeditor.saved_together_with_the_map')}`), yamlBox);
+  body.append(element('div', 'muted', t((tr) => `map.yaml: ${tr('srf-nav.mapeditor.saved_together_with_the_map')}`)), yamlBox);
   yamlBox.addEventListener('input', () => { dirty = true; });
 
   const canvas = element('canvas');
@@ -140,14 +140,14 @@ export function init(host) {
       fit(); redraw();
       setLevel(status, `${current.name} ${pgm.width}×${pgm.height}`, 'ok');
     } catch (error) {
-      setLevel(status, tr('srf-nav.mapeditor.cannot_open_2', error.message || error), 'bad');
+      setLevel(status, t('srf-nav.mapeditor.cannot_open_2', error.message || error), 'bad');
     }
   }
   async function save(name, overwrite) {
-    if (!current) { host.toast(tr('srf-nav.mapeditor.open_a_map_first')); return; }
+    if (!current) { host.toast(t('srf-nav.mapeditor.open_a_map_first')); return; }
     const bytes = new Uint8Array(current.header.length + current.data.length);
     bytes.set(current.header); bytes.set(current.data, current.header.length);
-    setLevel(status, tr('srf-nav.mapeditor.saving_2', name), 'warn');
+    setLevel(status, t('srf-nav.mapeditor.saving_2', name), 'warn');
     try {
       let reply = { ok: false, message: '' };
       for (let at = 0; at < bytes.length; at += CHUNK) {
@@ -155,15 +155,15 @@ export function init(host) {
                                                    pgm: toBase64(bytes.subarray(at, at + CHUNK)) });
         if (!reply.ok) break;
       }
-      setLevel(status, reply.ok ? `${name}: ${reply.message}` : tr('srf-nav.mapeditor.not_saved_2', reply.message), reply.ok ? 'ok' : 'bad');
+      setLevel(status, reply.ok ? `${name}: ${reply.message}` : t('srf-nav.mapeditor.not_saved_2', reply.message), reply.ok ? 'ok' : 'bad');
       if (reply.ok) { dirty = false; startChanged = false; if (!overwrite) { current.name = name; } }
     } catch (error) {
-      setLevel(status, tr('srf-nav.mapeditor.not_saved_2', error.message), 'bad');
+      setLevel(status, t('srf-nav.mapeditor.not_saved_2', error.message), 'bad');
     }
   }
 
-  button(buttons, tr('srf-nav.mapeditor.open'), open);
-  button(buttons, tr('srf-nav.mapeditor.undo'), () => {
+  button(buttons, t('srf-nav.mapeditor.open'), open);
+  button(buttons, t('srf-nav.mapeditor.undo'), () => {
     if (!current || !undo.length) return;
     current.data = undo.pop(); redraw();
   });
@@ -176,24 +176,24 @@ export function init(host) {
     zoom = next; fit(); redraw();
     wrap.scrollLeft = wx * ratio - cx; wrap.scrollTop = wy * ratio - cy;
   };
-  button(buttons, tr('srf-nav.mapeditor.zoom_in'), () => zoomAt(1.5));
-  button(buttons, tr('srf-nav.mapeditor.zoom_out'), () => zoomAt(1 / 1.5));
-  button(buttons, tr('srf-nav.mapeditor.fit'), () => { if (!current) return; zoom = Math.max(0.5, Math.min(wrap.clientWidth / current.width, wrap.clientHeight / current.height)); fit(); });
-  button(buttons, tr('srf-nav.mapeditor.save_overwrite'), () => {
+  button(buttons, t('srf-nav.mapeditor.zoom_in'), () => zoomAt(1.5));
+  button(buttons, t('srf-nav.mapeditor.zoom_out'), () => zoomAt(1 / 1.5));
+  button(buttons, t('srf-nav.mapeditor.fit'), () => { if (!current) return; zoom = Math.max(0.5, Math.min(wrap.clientWidth / current.width, wrap.clientHeight / current.height)); fit(); });
+  button(buttons, t('srf-nav.mapeditor.save_overwrite'), () => {
     if (current && window.confirm(tr('srf-nav.mapeditor.overwrite_the_original_stays_in_2', current.name))) save(current.name, true);
   }, 'primary');
-  button(buttons, tr('srf-nav.mapeditor.delete_the_map'), async () => {
+  button(buttons, t('srf-nav.mapeditor.delete_the_map'), async () => {
     const name = select.value;
     if (!name || !window.confirm(tr('srf-nav.mapeditor.delete_the_whole_folder_of_2', name))) return;
     try {
       const reply = await host.rpc('map/delete', { name });
-      setLevel(status, reply.result ? tr('srf-nav.mapeditor.deleted_2', name) : tr('srf-nav.mapeditor.not_deleted_2', reply.message || ''), reply.result ? 'ok' : 'bad');
+      setLevel(status, reply.result ? t('srf-nav.mapeditor.deleted_2', name) : t('srf-nav.mapeditor.not_deleted_2', reply.message || ''), reply.result ? 'ok' : 'bad');
       if (reply.result && current?.name === name) { current = null; start = null; dirty = false; context.clearRect(0, 0, canvas.width, canvas.height); yamlBox.value = ''; }
     } catch (error) {
-      setLevel(status, tr('srf-nav.mapeditor.not_deleted_2', error.message || error), 'bad');
+      setLevel(status, t('srf-nav.mapeditor.not_deleted_2', error.message || error), 'bad');
     }
   }, 'danger');
-  button(buttons, tr('srf-nav.mapeditor.save_as'), () => {
+  button(buttons, t('srf-nav.mapeditor.save_as'), () => {
     const asked = current && window.prompt(tr('srf-nav.mapeditor.name_of_the_new_map'), `${current.name}_edit`);
     const name = asked && asked.trim();
     if (!name) return;
