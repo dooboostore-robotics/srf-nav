@@ -16,15 +16,15 @@ export function init(host) {
   const renderPerTarget = () => {
     const targets = host.targets?.() ?? [];
     perTarget.hidden = targets.length < 2;
-    perTarget.textContent = targets.map((origin) => `${origin === host.reference() ? '★' : '·'} ${host.robotLabel(origin)}  ${slamOf.get(origin) || '-'}`).join('\n');
+    perTarget.textContent = targets.map((origin) => `${origin === host.reference() ? '★' : '·'} ${host.appLabel(origin)}  ${slamOf.get(origin) || '-'}`).join('\n');
   };
   host.onTopic('slam_status', (message, origin) => { slamOf.set(origin, String(message.data || 'idle')); renderPerTarget(); }, { allOrigins: true });
-  window.addEventListener('robot-targets', renderPerTarget);
+  window.addEventListener('app-targets', renderPerTarget);
   // 대상 모두에게 같은 rpc — 실패한 로봇만 모아 알린다
   const toTargets = async (method, params, ok = () => true) => {
     const replies = await host.rpcTargets(method, params);
     const failed = replies.filter((reply) => reply.error || !ok(reply.value));
-    if (failed.length) throw new Error(failed.map((reply) => `${host.robotLabel(reply.origin) || tr('robot')}: ${reply.error?.message || JSON.stringify(reply.value)}`).join(' · '));
+    if (failed.length) throw new Error(failed.map((reply) => `${host.appLabel(reply.origin) || tr('robot')}: ${reply.error?.message || JSON.stringify(reply.value)}`).join(' · '));
     return replies;
   };
 
@@ -77,7 +77,7 @@ export function init(host) {
     }
   });
   // 보는 로봇을 바꾸면 앞 로봇의 값을 지운다 — 새 로봇의 마지막 값은 코어가 곧 다시 준다
-  window.addEventListener('robot-focus', () => {
+  window.addEventListener('app-reference', () => {
     slamMode = 'idle';
     for (const node of [mode, collision]) setLevel(node, '-');
     updateSlamButton();

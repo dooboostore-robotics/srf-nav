@@ -444,7 +444,7 @@ nav.sendWaypoints = (preview) => {
 // 취소 · 정지는 대상 모두에게 — 로봇마다 그 로봇의 이동 목표를 모두 (다른 패널 · App 이 보낸 것까지)
 nav.cancel = () => host.rpcTargets('nav/cancel').then((replies) => {
   const failed = replies.filter((reply) => reply.error);
-  if (failed.length) host.toast(tr('Cancel failed: %s', failed.map((reply) => `${host.robotLabel(reply.origin) || tr('robot')} ${reply.error.message}`).join(' · ')));
+  if (failed.length) host.toast(tr('Cancel failed: %s', failed.map((reply) => `${host.appLabel(reply.origin) || tr('robot')} ${reply.error.message}`).join(' · ')));
   return { ok: !failed.length, canceled: replies.some((reply) => reply.value?.canceled) };
 });
 
@@ -577,10 +577,10 @@ export function init(host) {
   const renderPerTarget = () => {
     const targets = host.targets?.() ?? [];
     perTarget.hidden = targets.length < 2;
-    perTarget.textContent = targets.map((origin) => `${origin === host.reference() ? '★' : '·'} ${host.robotLabel(origin)}  ${goalOf.get(origin) || '-'}`).join('\n');
+    perTarget.textContent = targets.map((origin) => `${origin === host.reference() ? '★' : '·'} ${host.appLabel(origin)}  ${goalOf.get(origin) || '-'}`).join('\n');
   };
   host.onTopic('goal_status', (message, origin) => { goalOf.set(origin, String(message.data || '-')); renderPerTarget(); }, { allOrigins: true });
-  window.addEventListener('robot-targets', renderPerTarget);
+  window.addEventListener('app-targets', renderPerTarget);
   // 지금 쓰는 경로 계획기 · 주행 제어기 (planner_server · controller_server 파라미터에서 읽는다)
   const plannerRow = row(body, 'planner');
   const controllerRow = row(body, 'controller');
@@ -716,7 +716,7 @@ export function init(host) {
       : /succeed|reached|done|preview/i.test(text) ? 'ok' : 'warn';
     setLevel(status, text, level);
   });
-  window.addEventListener('robot-focus', () => { slamMode = 'idle'; setLevel(status, '-'); updateUi(); });  // 앞 로봇의 상태를 지운다
+  window.addEventListener('app-reference', () => { slamMode = 'idle'; setLevel(status, '-'); updateUi(); });  // 앞 로봇의 상태를 지운다
 
   // ---- costmap ----
   const costmapTitle = document.createElement('div');
