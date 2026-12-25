@@ -186,7 +186,7 @@ class MapCanvas final : public QWidget {
   bool painting_ = false, panning_ = false, dirty_ = false, start_changed_ = false;
 };
 
-MapEditorPlugin::MapEditorPlugin() : VizPlugin({"mapeditor", srf_viz::i18n::tr_later("Map editor"), "1.0", {"map_list"}}) {}
+MapEditorPlugin::MapEditorPlugin() : VizPlugin({"mapeditor", srf_viz::i18n::english("srf-nav.common.map_editor"), "1.0", {"map_list"}}) {}
 MapEditorPlugin::~MapEditorPlugin() { shutdown(); }
 
 void MapEditorPlugin::set_status(const QString& text) { status_->setText(text); }
@@ -202,7 +202,7 @@ void MapEditorPlugin::initialize(VizHost& host) {
 
   map_combo_ = new QComboBox(tab_);
   map_combo_->setMinimumWidth(180);
-  bar->addWidget(new QLabel(QObject::tr("map"), tab_));
+  bar->addWidget(new QLabel(QObject::tr("srf-nav.mapeditor.map"), tab_));
   bar->addWidget(map_combo_);
   auto button = [&](const QString& text, auto&& on_click) {
     auto* b = new QPushButton(text, tab_);
@@ -210,47 +210,47 @@ void MapEditorPlugin::initialize(VizHost& host) {
     bar->addWidget(b);
     return b;
   };
-  button(QObject::tr("Open"), [this] { open_map(); });
+  button(QObject::tr("srf-nav.mapeditor.open"), [this] { open_map(); });
 
   canvas_ = new MapCanvas(tab_);
   auto* tool = new QComboBox(tab_);
-  tool->addItems({QObject::tr("Obstacle (black)"), QObject::tr("Free (white)"), QObject::tr("Unknown (gray)"), QObject::tr("Start of the robot (click: position, drag: direction)")});
+  tool->addItems({QObject::tr("srf-nav.mapeditor.obstacle_black"), QObject::tr("srf-nav.mapeditor.free_white"), QObject::tr("srf-nav.mapeditor.unknown_gray"), QObject::tr("srf-nav.mapeditor.start_of_the_robot_click")});
   connect(tool, &QComboBox::currentIndexChanged, this, [this](int i) { canvas_->set_tool(static_cast<MapCanvas::Tool>(i)); });
   auto* brush = new QSpinBox(tab_);
   brush->setRange(1, 15);
   brush->setValue(3);
-  brush->setPrefix(QObject::tr("brush") + " ");
+  brush->setPrefix(QObject::tr("srf-nav.mapeditor.brush") + " ");
   connect(brush, &QSpinBox::valueChanged, this, [this](int v) { canvas_->set_brush(v); });
   bar->addWidget(tool);
   bar->addWidget(brush);
-  button(QObject::tr("Undo"), [this] { canvas_->undo(); });
-  button(QObject::tr("Zoom in"), [this] { canvas_->zoom_by(1.5, QPointF(canvas_->width() / 2.0, canvas_->height() / 2.0)); });
-  button(QObject::tr("Zoom out"), [this] { canvas_->zoom_by(1 / 1.5, QPointF(canvas_->width() / 2.0, canvas_->height() / 2.0)); });
-  button(QObject::tr("Fit"), [this] { canvas_->fit(); });
-  button(QObject::tr("Save (overwrite)"), [this] {
-    if (!canvas_->has_map()) { set_status(QObject::tr("Open a map first")); return; }
-    if (QMessageBox::question(tab_, QObject::tr("Save"), QObject::tr("Overwrite \"%1\"? (the original stays in map.pgm.bak)").arg(QString::fromStdString(name_))) == QMessageBox::Yes) {
+  button(QObject::tr("srf-nav.mapeditor.undo"), [this] { canvas_->undo(); });
+  button(QObject::tr("srf-nav.mapeditor.zoom_in"), [this] { canvas_->zoom_by(1.5, QPointF(canvas_->width() / 2.0, canvas_->height() / 2.0)); });
+  button(QObject::tr("srf-nav.mapeditor.zoom_out"), [this] { canvas_->zoom_by(1 / 1.5, QPointF(canvas_->width() / 2.0, canvas_->height() / 2.0)); });
+  button(QObject::tr("srf-nav.mapeditor.fit"), [this] { canvas_->fit(); });
+  button(QObject::tr("srf-nav.mapeditor.save_overwrite"), [this] {
+    if (!canvas_->has_map()) { set_status(QObject::tr("srf-nav.mapeditor.open_a_map_first")); return; }
+    if (QMessageBox::question(tab_, QObject::tr("srf-nav.mapeditor.save"), QObject::tr("srf-nav.mapeditor.overwrite_the_original_stays_in").arg(QString::fromStdString(name_))) == QMessageBox::Yes) {
       save(name_, true);
     }
   });
-  button(QObject::tr("Save as…"), [this] { save_as(); });
-  button(QObject::tr("Delete the map"), [this] { delete_map(); });
+  button(QObject::tr("srf-nav.mapeditor.save_as"), [this] { save_as(); });
+  button(QObject::tr("srf-nav.mapeditor.delete_the_map"), [this] { delete_map(); });
   bar->addStretch();
 
   yaml_ = new QPlainTextEdit(tab_);
-  yaml_->setPlaceholderText(QObject::tr("map.yaml (resolution · origin · thresholds), saved together with the map"));
+  yaml_->setPlaceholderText(QObject::tr("srf-nav.mapeditor.map_yaml_resolution_origin_thresholds"));
   yaml_->setMaximumHeight(130);
   yaml_->setFont(QFont("monospace"));
   connect(yaml_, &QPlainTextEdit::textChanged, this, [this] {
     yaml_dirty_ = true;
     canvas_->set_geo(MapGeo::from_yaml(yaml_->toPlainText().toStdString()));
   });
-  status_ = new QLabel(QObject::tr("Choose a map"), tab_);
+  status_ = new QLabel(QObject::tr("srf-nav.mapeditor.choose_a_map"), tab_);
   layout->addWidget(canvas_, 1);
   layout->addWidget(yaml_);
   layout->addWidget(status_);
 
-  host.add_tab(tab_, QObject::tr("Map editor"));
+  host.add_tab(tab_, QObject::tr("srf-nav.common.map_editor"));
   timer_ = new QTimer(this);
   connect(timer_, &QTimer::timeout, this, &MapEditorPlugin::refresh_list);
   timer_->start(1000);
@@ -282,7 +282,7 @@ void MapEditorPlugin::open_map() {
   const QString name = map_combo_->currentText();
   if (name.isEmpty()) return;
   if ((canvas_->dirty() || yaml_dirty_) &&
-      QMessageBox::question(tab_, QObject::tr("Open"), QObject::tr("There are changes that are not saved. Drop them and open?")) != QMessageBox::Yes) {
+      QMessageBox::question(tab_, QObject::tr("srf-nav.mapeditor.open"), QObject::tr("srf-nav.mapeditor.there_are_changes_that_are")) != QMessageBox::Yes) {
     return;
   }
   try {
@@ -297,14 +297,14 @@ void MapEditorPlugin::open_map() {
       const auto reply = srf_engine::Json::parse(
           host_->model().node().call_service<srf_engine::msgs::String, srf_engine::msgs::String>(
               "map_catalog/get_map_image", srf_engine::msgs::String{request.dump()}).data).value_or(srf_engine::Json::object());
-      if (!reply["ok"].as_bool()) throw std::runtime_error(reply["message"].as_string(srf_viz::tr("no answer")));
+      if (!reply["ok"].as_bool()) throw std::runtime_error(reply["message"].as_string(srf_viz::tr("srf-nav.mapeditor.no_answer")));
       if (total < 0) { first = reply; total = reply["total"].as_int(); }
       const auto part = srf_engine::base64::decode(reply["pgm"].as_string());
-      if (!part || part->empty()) throw std::runtime_error(srf_viz::tr("The map was cut off in the middle"));
+      if (!part || part->empty()) throw std::runtime_error(srf_viz::tr("srf-nav.mapeditor.the_map_was_cut_off"));
       all.insert(all.end(), part->begin(), part->end());
     }
     auto pgm = parse_pgm(all);
-    if (!pgm) throw std::runtime_error(srf_viz::tr("not a P5 pgm"));
+    if (!pgm) throw std::runtime_error(srf_viz::tr("srf-nav.mapeditor.not_a_p5_pgm"));
     std::optional<MapCanvas::Start> start;
     if (first.contains("start") && first["start"].is_object()) {
       start = MapCanvas::Start{first["start"]["x"].as_double(), first["start"]["y"].as_double(), first["start"]["yaw"].as_double()};
@@ -318,14 +318,14 @@ void MapEditorPlugin::open_map() {
     canvas_->load(std::move(*pgm), MapGeo::from_yaml(yaml), start);
     set_status(QString("%1 %2×%3").arg(name).arg(w).arg(h));
   } catch (const std::exception& error) {
-    set_status(QObject::tr("cannot open: %1").arg(QString::fromStdString(srf_engine::i18n::local_message(error))));
+    set_status(QObject::tr("srf-nav.mapeditor.cannot_open").arg(QString::fromStdString(srf_engine::i18n::local_message(error))));
   }
 }
 
 void MapEditorPlugin::save(const std::string& name, bool overwrite) {
-  if (!canvas_->has_map()) { set_status(QObject::tr("Open a map first")); return; }
+  if (!canvas_->has_map()) { set_status(QObject::tr("srf-nav.mapeditor.open_a_map_first")); return; }
   const auto bytes = pgm_bytes(canvas_->pgm());
-  set_status(QObject::tr("saving %1…").arg(QString::fromStdString(name)));
+  set_status(QObject::tr("srf-nav.mapeditor.saving").arg(QString::fromStdString(name)));
   try {
     srf_engine::Json reply = srf_engine::Json::object();
     for (std::size_t at = 0; at < bytes.size(); at += kChunk) {
@@ -349,43 +349,43 @@ void MapEditorPlugin::save(const std::string& name, bool overwrite) {
       if (!reply["ok"].as_bool()) break;
     }
     const bool ok = reply["ok"].as_bool();
-    set_status((ok ? QString::fromStdString(name) + ": %1" : QObject::tr("not saved: %1")).arg(QString::fromStdString(reply["message"].as_string())));
+    set_status((ok ? QString::fromStdString(name) + ": %1" : QObject::tr("srf-nav.mapeditor.not_saved")).arg(QString::fromStdString(reply["message"].as_string())));
     if (ok) {
       canvas_->mark_saved();
       yaml_dirty_ = false;
       if (!overwrite) name_ = name;
     }
   } catch (const std::exception& error) {
-    set_status(QObject::tr("not saved: %1").arg(QString::fromStdString(srf_engine::i18n::local_message(error))));
+    set_status(QObject::tr("srf-nav.mapeditor.not_saved").arg(QString::fromStdString(srf_engine::i18n::local_message(error))));
   }
 }
 
 void MapEditorPlugin::save_as() {
-  if (!canvas_->has_map()) { set_status(QObject::tr("Open a map first")); return; }
+  if (!canvas_->has_map()) { set_status(QObject::tr("srf-nav.mapeditor.open_a_map_first")); return; }
   bool ok = false;
-  const QString name = QInputDialog::getText(tab_, QObject::tr("Save as…"), QObject::tr("Name of the new map"), QLineEdit::Normal,
+  const QString name = QInputDialog::getText(tab_, QObject::tr("srf-nav.mapeditor.save_as"), QObject::tr("srf-nav.mapeditor.name_of_the_new_map"), QLineEdit::Normal,
                                              QString::fromStdString(name_ + "_edit"), &ok).trimmed();
   if (!ok || name.isEmpty()) return;
   // 이미 있는 이름이면 새로 만드는 것이 아니라 그 지도를 덮어쓰는 것이니 그렇게 알린다 (원본은 .bak 에 남는다)
   const bool exists = map_combo_->findText(name) >= 0;
-  const QString question = exists ? QObject::tr("The map \"%1\" is already there. Overwrite it? (the original stays in map.pgm.bak)").arg(name)
-                                  : QObject::tr("Save it as a new map \"%1\"?").arg(name);
+  const QString question = exists ? QObject::tr("srf-nav.mapeditor.the_map_is_already_there").arg(name)
+                                  : QObject::tr("srf-nav.mapeditor.save_it_as_a_new").arg(name);
   if (QMessageBox::question(tab_, "save as", question) == QMessageBox::Yes) save(name.toStdString(), false);
 }
 
 void MapEditorPlugin::delete_map() {
   const QString name = map_combo_->currentText();
   if (name.isEmpty() ||
-      QMessageBox::question(tab_, QObject::tr("Delete the map"), QObject::tr("Delete the whole folder of the map \"%1\" (map · map.yaml · markers)? This cannot be undone.").arg(name)) != QMessageBox::Yes) {
+      QMessageBox::question(tab_, QObject::tr("srf-nav.mapeditor.delete_the_map"), QObject::tr("srf-nav.mapeditor.delete_the_whole_folder_of").arg(name)) != QMessageBox::Yes) {
     return;
   }
   try {
     const auto response = host_->model().node().call_service<srf_map::DeleteMapRequest, srf_map::DeleteMapResponse>(
         "map_catalog/delete_map", srf_map::DeleteMapRequest{name.toStdString()});
-    set_status(response.result ? QObject::tr("%1: deleted").arg(name) : QObject::tr("not deleted: %1").arg(QString::fromStdString(response.message)));
+    set_status(response.result ? QObject::tr("srf-nav.mapeditor.deleted").arg(name) : QObject::tr("srf-nav.mapeditor.not_deleted").arg(QString::fromStdString(response.message)));
     if (response.result && name_ == name.toStdString()) { canvas_->clear(); yaml_->clear(); name_.clear(); yaml_dirty_ = false; }
   } catch (const std::exception& error) {
-    set_status(QObject::tr("not deleted: %1").arg(QString::fromStdString(srf_engine::i18n::local_message(error))));
+    set_status(QObject::tr("srf-nav.mapeditor.not_deleted").arg(QString::fromStdString(srf_engine::i18n::local_message(error))));
   }
 }
 

@@ -20,7 +20,7 @@ class RotationShimController final : public NavControllerPlugin {
   [[nodiscard]] std::string type() const override {
     return "nav2_rotation_shim_controller::RotationShimController";
   }
-  [[nodiscard]] std::string description() const override { return srf_engine::i18n::tr_later("Rotation Shim: turns in place first, then another controller"); }
+  [[nodiscard]] std::string description() const override { return srf_engine::i18n::english("srf-nav.rotation_shim_controller.rotation_shim_turns_in_place"); }
 
  private:
   struct Sample {

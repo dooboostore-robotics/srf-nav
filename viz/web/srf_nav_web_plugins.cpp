@@ -105,7 +105,7 @@ void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
     srf_engine::Json result = srf_engine::Json::object();
     if (poses.empty()) {
       result["accepted"] = false;
-      result["error"] = srf_viz::tr("No waypoints");
+      result["error"] = srf_viz::tr("srf-nav.common.no_waypoints");
       return result;
     }
     const auto goal = nav->through->send_goal(NavigateThroughPosesGoal{poses, ""});
@@ -121,7 +121,7 @@ void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
     srf_engine::Json result = srf_engine::Json::object();
     if (poses.empty()) {
       result["accepted"] = false;
-      result["error"] = srf_viz::tr("No waypoints");
+      result["error"] = srf_viz::tr("srf-nav.common.no_waypoints");
       return result;
     }
     const auto handle = nav->path_through->send_goal(
@@ -161,7 +161,7 @@ void add_navigation_topics(srf_viz::web::VizWebHost& host) {
 
 }  // namespace
 
-NavigationWebPlugin::NavigationWebPlugin() : VizWebPlugin({"navigation", srf_viz::i18n::tr_later("Navigation"), "/plugins/navigation.js"}) {}
+NavigationWebPlugin::NavigationWebPlugin() : VizWebPlugin({"navigation", srf_viz::i18n::english("srf-nav.common.navigation"), "/plugins/navigation.js"}) {}
 
 void NavigationWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
@@ -189,7 +189,7 @@ void SlamWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   });
 }
 
-MapEditorWebPlugin::MapEditorWebPlugin() : VizWebPlugin({"mapeditor", srf_viz::i18n::tr_later("Map editor"), "/plugins/mapeditor.js"}) {}
+MapEditorWebPlugin::MapEditorWebPlugin() : VizWebPlugin({"mapeditor", srf_viz::i18n::english("srf-nav.common.map_editor"), "/plugins/mapeditor.js"}) {}
 
 void MapEditorWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();

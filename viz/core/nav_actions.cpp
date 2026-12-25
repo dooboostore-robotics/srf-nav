@@ -13,15 +13,15 @@ constexpr double kPlanTimeoutSec = 10.0;
 
 template <class R, class Handle>
 R planned(const std::shared_ptr<Handle>& handle) {
-  if (!handle->accepted()) throw std::runtime_error(srf_viz::tr("The planner did not accept it"));
+  if (!handle->accepted()) throw std::runtime_error(srf_viz::tr("srf-nav.nav_actions.the_planner_did_not_accept"));
   const auto result = handle->result(kPlanTimeoutSec);
   if (result.status == srf_engine::GoalStatus::Accepted) {
     (void)handle->cancel();
-    throw std::runtime_error(srf_viz::tr("The planner did not answer in time"));
+    throw std::runtime_error(srf_viz::tr("srf-nav.nav_actions.the_planner_did_not_answer"));
   }
   const R* r = std::any_cast<R>(&result.result);
   if (result.status != srf_engine::GoalStatus::Succeeded || r == nullptr) {
-    throw std::runtime_error(r != nullptr && !r->error_msg.empty() ? r->error_msg : std::string(srf_viz::tr("No path found")));
+    throw std::runtime_error(r != nullptr && !r->error_msg.empty() ? r->error_msg : std::string(srf_viz::tr("srf-nav.nav_actions.no_path_found")));
   }
   return *r;
 }
@@ -38,11 +38,11 @@ NavActions::NavActions(srf_engine::Context& context)
 NavActions::~NavActions() = default;
 
 void NavActions::go(const srf_engine::msgs::PoseStamped& goal, const srf_engine::net::AppFilter& to) {
-  if (!to_pose_.send_goal(NavigateToPoseGoal{goal, {}}, {}, to)->accepted()) throw std::runtime_error(srf_viz::tr("navigate_to_pose did not accept the goal"));
+  if (!to_pose_.send_goal(NavigateToPoseGoal{goal, {}}, {}, to)->accepted()) throw std::runtime_error(srf_viz::tr("srf-nav.nav_actions.navigate_to_pose_did_not"));
 }
 
 void NavActions::go_through(const std::vector<srf_engine::msgs::PoseStamped>& goals, const srf_engine::net::AppFilter& to) {
-  if (!through_.send_goal(NavigateThroughPosesGoal{goals, {}}, {}, to)->accepted()) throw std::runtime_error(srf_viz::tr("navigate_through_poses did not accept the waypoints"));
+  if (!through_.send_goal(NavigateThroughPosesGoal{goals, {}}, {}, to)->accepted()) throw std::runtime_error(srf_viz::tr("srf-nav.nav_actions.navigate_through_poses_did_not"));
 }
 
 srf_engine::msgs::Path NavActions::plan(const srf_engine::msgs::PoseStamped& goal, const srf_engine::net::AppFilter& to) {
@@ -69,7 +69,7 @@ bool NavActions::cancel(const std::vector<srf_engine::net::AppFilter>& targets) 
       failed += (failed.empty() ? "" : " · ") + srf_engine::net::to_string(to) + " " + srf_engine::i18n::local_message(error);
     }
   }
-  if (!failed.empty()) throw std::runtime_error(srf_viz::i18n::text("Could not send the cancel: %s", failed.c_str()));
+  if (!failed.empty()) throw std::runtime_error(srf_viz::i18n::text("srf-nav.nav_actions.could_not_send_the_cancel", failed.c_str()));
   return canceled;
 }
 

@@ -15,7 +15,7 @@ class MPPIController final : public NavControllerPlugin {
                                      const std::vector<Pose2>& path, const Costmap& costmap,
                                      double dt) override;
   [[nodiscard]] std::string type() const override { return "nav2_mppi_controller::MPPIController"; }
-  [[nodiscard]] std::string description() const override { return srf_engine::i18n::tr_later("MPPI: optimizes sampled trajectories (model predictive)"); }
+  [[nodiscard]] std::string description() const override { return srf_engine::i18n::english("srf-nav.mppi_controller.mppi_optimizes_sampled_trajectories_model"); }
 
  private:
   double score(const std::vector<Pose2>& trajectory, const std::vector<Velocity>& controls,

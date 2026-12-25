@@ -12,7 +12,7 @@ class SmacPlanner2D final : public NavPlannerPlugin {
   // costmap 에 높이 층이 있으면 같은 탐색을 3D (26 이웃) 로, 없으면 2D 경로 + 높이 잇기
   std::vector<srf_engine::msgs::Point> create_plan_3d(const Costmap& costmap, const Pose2& start, const Pose2& goal) override;
   [[nodiscard]] std::string type() const override { return "nav2_smac_planner::SmacPlanner2D"; }
-  [[nodiscard]] std::string description() const override { return srf_engine::i18n::tr_later("Smac 2D: A* on the grid"); }
+  [[nodiscard]] std::string description() const override { return srf_engine::i18n::english("srf-nav.smac_planner_2d.smac_2d_a_on_the"); }
   [[nodiscard]] int expanded() const { return expanded_; }
 
  private:

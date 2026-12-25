@@ -10,7 +10,7 @@ class SmacPlannerHybrid final : public NavPlannerPlugin {
   std::vector<std::pair<double, double>> create_plan(const Costmap& costmap, const Pose2& start,
                                                      const Pose2& goal) override;
   [[nodiscard]] std::string type() const override { return "nav2_smac_planner::SmacPlannerHybrid"; }
-  [[nodiscard]] std::string description() const override { return srf_engine::i18n::tr_later("Smac Hybrid-A*: keeps to a turning radius (cars)"); }
+  [[nodiscard]] std::string description() const override { return srf_engine::i18n::english("srf-nav.smac_planner_hybrid.smac_hybrid_a_keeps_to"); }
   [[nodiscard]] int expanded() const { return expanded_; }
 
  private:

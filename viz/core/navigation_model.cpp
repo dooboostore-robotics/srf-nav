@@ -115,13 +115,13 @@ std::string NavigationModel::tally(const srf_viz::core::TopicSlot<msgs::String>&
 
 std::string NavigationModel::slam_text() const {
   const auto many = tally(slam_, "idle");
-  return many.empty() ? "SLAM " + slam_status() : srf_viz::i18n::text("SLAM, several robots: %s", many.c_str());
+  return many.empty() ? "SLAM " + slam_status() : srf_viz::i18n::text("srf-nav.navigation_model.slam_several_robots", many.c_str());
 }
 
 std::string NavigationModel::goal_text() const {
-  if (const auto many = tally(goal_, srf_viz::tr("none")); !many.empty()) return srf_viz::i18n::text("Goal, several robots: %s", many.c_str());
+  if (const auto many = tally(goal_, srf_viz::tr("srf-nav.common.none")); !many.empty()) return srf_viz::i18n::text("srf-nav.navigation_model.goal_several_robots", many.c_str());
   const auto s = goal_status();
-  return s.empty() ? std::string(srf_viz::tr("No goal")) : srf_viz::i18n::text("Goal: %s", s.c_str());
+  return s.empty() ? std::string(srf_viz::tr("srf-nav.navigation_model.no_goal")) : srf_viz::i18n::text("srf-nav.navigation_model.goal", s.c_str());
 }
 
 bool NavigationModel::all_localized() const {
@@ -150,7 +150,7 @@ Task<Unit> NavigationModel::refuse(std::string why) const {
 }
 
 std::optional<std::string> NavigationModel::set_initial_pose(Pose2 pose) {
-  if (slam_status() == "idle") return srf_viz::tr("SLAM is off, so the initial position was not sent (slam_status = idle)");
+  if (slam_status() == "idle") return srf_viz::tr("srf-nav.navigation_model.slam_is_off_so_the");
   msgs::PoseWithCovarianceStamped message;
   const auto p = stamped(pose);
   message.header = p.header;
@@ -163,7 +163,7 @@ std::optional<std::string> NavigationModel::set_initial_pose(Pose2 pose) {
 }
 
 Task<Unit> NavigationModel::go(Pose2 goal) {
-  if (!localized()) return refuse(srf_viz::i18n::text("The position is not known yet (slam_status = %s). Set the initial position first", slam_status().c_str()));
+  if (!localized()) return refuse(srf_viz::i18n::text("srf-nav.navigation_model.the_position_is_not_known", slam_status().c_str()));
   return bus_.run([actions = actions_, goal = stamped(goal), to = bus_.robots().target()] { actions->go(goal, to); });
 }
 
@@ -174,15 +174,15 @@ Task<Unit> NavigationModel::preview(Pose2 goal) {
 }
 
 Task<Unit> NavigationModel::go_waypoints() {
-  if (waypoints_.empty()) return refuse(srf_viz::tr("No waypoints"));
-  if (!localized()) return refuse(srf_viz::i18n::text("The position is not known yet (slam_status = %s). Set the initial position first", slam_status().c_str()));
+  if (waypoints_.empty()) return refuse(srf_viz::tr("srf-nav.common.no_waypoints"));
+  if (!localized()) return refuse(srf_viz::i18n::text("srf-nav.navigation_model.the_position_is_not_known", slam_status().c_str()));
   std::vector<msgs::PoseStamped> goals;
   for (const auto& p : waypoints_) goals.push_back(stamped(p));
   return bus_.run([actions = actions_, goals = std::move(goals), to = bus_.robots().target()] { actions->go_through(goals, to); });
 }
 
 Task<Unit> NavigationModel::preview_waypoints() {
-  if (waypoints_.empty()) return refuse(srf_viz::tr("No waypoints"));
+  if (waypoints_.empty()) return refuse(srf_viz::tr("srf-nav.common.no_waypoints"));
   std::vector<msgs::PoseStamped> goals;
   for (const auto& p : waypoints_) goals.push_back(stamped(p));
   return bus_.run([slot = preview_path_, actions = actions_, goals = std::move(goals), to = bus_.robots().target(), robot = bus_.robots().focus()] {
@@ -192,7 +192,7 @@ Task<Unit> NavigationModel::preview_waypoints() {
 
 Task<Unit> NavigationModel::cancel() {
   return bus_.run([actions = actions_, targets = bus_.robots().target_filters()] {
-    if (!actions->cancel(targets)) throw std::runtime_error(srf_viz::tr("The target robots have no goal"));
+    if (!actions->cancel(targets)) throw std::runtime_error(srf_viz::tr("srf-nav.navigation_model.the_target_robots_have_no"));
   });
 }
 

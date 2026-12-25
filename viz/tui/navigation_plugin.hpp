@@ -13,7 +13,7 @@ class NavigationTuiPlugin final : public srf_viz::tui::Plugin {
  public:
   NavigationTuiPlugin();
   ~NavigationTuiPlugin() override;
-  [[nodiscard]] srf_viz::tui::PluginInfo info() const override { return {"navigation", srf_viz::tr("Navigation (goals · waypoints)")}; }
+  [[nodiscard]] srf_viz::tui::PluginInfo info() const override { return {"navigation", srf_viz::tr("srf-nav.navigation.navigation_goals_waypoints")}; }
   void install(srf_viz::tui::App& app) override;
 
  private:

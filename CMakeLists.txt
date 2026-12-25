@@ -79,6 +79,7 @@ add_library(srf_nav STATIC
   src/nodes/frontier_explorer_node.cpp
 )
 add_library(srf_nav::srf_nav ALIAS srf_nav)
+srf_engine_translations(srf_nav)  # artifacts/lang
 target_include_directories(srf_nav PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)

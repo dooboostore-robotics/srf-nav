@@ -29,7 +29,7 @@ inline std::string plugins_text(const std::string& json, bool planner) {
   std::string text, ids, all;
   for (const auto& item : loaded) ids += (ids.empty() ? "" : ", ") + item["id"].as_string();
   if (planner) {
-    text = loaded.front()["id"].as_string() + " (" + srf_engine::i18n::tr(loaded.front()["description"].as_string().c_str()) + ") · " + srf_engine::i18n::text("all: %s", ids.c_str());
+    text = loaded.front()["id"].as_string() + " (" + srf_engine::i18n::tr(loaded.front()["description"].as_string().c_str()) + ") · " + srf_engine::i18n::text("srf-nav.common.all", ids.c_str());
   } else {
     for (const auto& item : loaded) text += (text.empty() ? "" : ", ") + item["id"].as_string() + ": " + srf_engine::i18n::tr(item["description"].as_string().c_str());
   }
@@ -37,7 +37,7 @@ inline std::string plugins_text(const std::string& json, bool planner) {
     const std::string type = item["type"].as_string();
     all += (all.empty() ? "" : ", ") + type.substr(type.rfind(':') == std::string::npos ? 0 : type.rfind(':') + 1);
   }
-  return all.empty() ? text : text + " · " + srf_engine::i18n::text("available: %s", all.c_str());
+  return all.empty() ? text : text + " · " + srf_engine::i18n::text("srf-nav.common.available", all.c_str());
 }
 
 }  // namespace srf_nav::viz

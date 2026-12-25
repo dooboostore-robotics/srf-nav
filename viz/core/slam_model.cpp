@@ -28,7 +28,7 @@ std::string SlamModel::collision_status() const {
 
 srf_viz::core::Task<srf_viz::core::Unit> SlamModel::set_mapping(bool on) {
   return bus_.run([&context = bus_.node().context(), target = std::string(on ? "mapping" : "idle"), to = bus_.robots().target()] {  // 보는 로봇에게, 작업 스레드에서
-    if (!context.services().call<msgs::String, msgs::Bool>("map_catalog/set_slam_mode", msgs::String{target}, to).data) throw std::runtime_error(srf_viz::i18n::text("The robot did not switch to %s", target.c_str()));
+    if (!context.services().call<msgs::String, msgs::Bool>("map_catalog/set_slam_mode", msgs::String{target}, to).data) throw std::runtime_error(srf_viz::i18n::text("srf-nav.slam_model.the_robot_did_not_switch", target.c_str()));
   });
 }
 

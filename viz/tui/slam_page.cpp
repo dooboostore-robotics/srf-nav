@@ -16,8 +16,8 @@ namespace tui = srf_viz::tui;
 
 SlamPage::SlamPage(tui::App& app, SlamModel& model, const core::DeviceStatus& loop)
     : Menu("SLAM"), app_(app), model_(model), loop_(loop), reader_(std::make_shared<SlamConfigReader>(app.bus().node().context())) {
-  add<tui::ToggleItem>("t", srf_viz::tr("SLAM (makes a map)"), [this] { return model_.mapping(); }, [this](bool on) {
-    done(on ? srf_viz::tr("Start SLAM") : srf_viz::tr("Stop SLAM"), model_.set_mapping(on), on ? srf_viz::tr("SLAM is on") : srf_viz::tr("SLAM is off"));
+  add<tui::ToggleItem>("t", srf_viz::tr("srf-nav.slam.slam_makes_a_map"), [this] { return model_.mapping(); }, [this](bool on) {
+    done(on ? srf_viz::tr("srf-nav.slam.start_slam") : srf_viz::tr("srf-nav.slam.stop_slam"), model_.set_mapping(on), on ? srf_viz::tr("srf-nav.slam.slam_is_on") : srf_viz::tr("srf-nav.slam.slam_is_off"));
   });
 }
 
@@ -44,9 +44,9 @@ tui::Lines SlamPage::center_lines() {
       lines.push_back({.text = label, .figure = core::Wave{core::steps(loop_.history(key))}, .value = core::DeviceStatus::value(*loop, key), .note = std::move(note)});
     };
     count("keyframe", "keyframes", "");
-    count("loop", "loop_closures", srf_viz::i18n::text("tried %s", core::DeviceStatus::value(*loop, "loop_attempts").c_str()));
+    count("loop", "loop_closures", srf_viz::i18n::text("srf-nav.slam.tried", core::DeviceStatus::value(*loop, "loop_attempts").c_str()));
   }
-  lines.push_back({.text = srf_viz::tr("Collision monitor"), .value = value(model_.collision_status())});
+  lines.push_back({.text = srf_viz::tr("srf-nav.slam.collision_monitor"), .value = value(model_.collision_status())});
   if (!robot_.empty()) {
     using Kind = SlamConfig::Row::Kind;
     for (const auto& row : config_.rows()) {

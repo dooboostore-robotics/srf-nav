@@ -51,4 +51,4 @@ if(TARGET srf_viz::tui AND TARGET srf_nav_viz_core AND NOT TARGET srf_nav_viz_tu
   endif()
 endif()
 
-srf_engine_translations(srf_nav_viz_core srf_nav_viz_qt srf_nav_viz_web)  # ../lang/ko.json
+srf_engine_translations(srf_nav_viz_core srf_nav_viz_qt srf_nav_viz_web)  # ../artifacts/lang

@@ -6,7 +6,7 @@ export function init(host) {
   // SLAM 시작/정지 · 충돌 토글 = 대상 모두에게. 지도 (불러오기 · 저장 …) 는 srf-map 의 maps.js
   const body = host.addPanel('SLAM', { route: 'targets' });
   const mode = row(body, 'SLAM');
-  const collision = row(body, tr('collision monitor'));
+  const collision = row(body, tr('srf-nav.slam.collision_monitor_2'));
   // 대상이 여럿이면 로봇마다 한 줄 (SLAM 상태) — 위 칸들은 기준 ★ 것
   const perTarget = document.createElement('div');
   perTarget.className = 'muted';
@@ -24,28 +24,28 @@ export function init(host) {
   const toTargets = async (method, params, ok = () => true) => {
     const replies = await host.rpcTargets(method, params);
     const failed = replies.filter((reply) => reply.error || !ok(reply.value));
-    if (failed.length) throw new Error(failed.map((reply) => `${host.appLabel(reply.origin) || tr('robot')}: ${reply.error?.message || JSON.stringify(reply.value)}`).join(' · '));
+    if (failed.length) throw new Error(failed.map((reply) => `${host.appLabel(reply.origin) || tr('srf-nav.common.robot')}: ${reply.error?.message || JSON.stringify(reply.value)}`).join(' · '));
     return replies;
   };
 
   const buttons = buttonRow(body);
   let slamMode = 'idle';
-  const slamButton = button(buttons, tr('Start SLAM'), async () => {
+  const slamButton = button(buttons, tr('srf-nav.slam.start_slam'), async () => {
     const target = slamMode === 'mapping' ? 'idle' : 'mapping';
     setLevel(mode, `slam_mode: ${target}`, 'warn');  // 먼저: 답보다 slam_status 가 먼저 올 수 있다
     try {
       await toTargets('map/slam_mode', { mode: target }, (value) => value.ok);
     } catch (error) {
-      setLevel(mode, tr('slam_mode not changed: %s', error.message), 'bad');
+      setLevel(mode, tr('srf-nav.slam.slam_mode_not_changed_2', error.message), 'bad');
     }
   });
   function updateSlamButton() {
     const running = slamMode === 'mapping';
-    slamButton.textContent = running ? tr('Stop SLAM') : tr('Start SLAM');
+    slamButton.textContent = running ? tr('srf-nav.slam.stop_slam') : tr('srf-nav.slam.start_slam');
     slamButton.className = running ? 'danger' : '';
   }
   let collisionEnabled = true;
-  const collisionButton = button(buttons, tr('Collision monitor on'), async () => {
+  const collisionButton = button(buttons, tr('srf-nav.slam.collision_monitor_on'), async () => {
     const next = !collisionEnabled;
     try {
       await toTargets('params/set', { node: 'collision_monitor', parameters: { enabled: next } },
@@ -53,11 +53,11 @@ export function init(host) {
       collisionEnabled = next;
       updateCollisionButton();
     } catch (error) {
-      setLevel(collision, tr('collision monitor not changed: %s', error.message), 'bad');
+      setLevel(collision, tr('srf-nav.slam.collision_monitor_not_changed_2', error.message), 'bad');
     }
   }, 'primary');
   function updateCollisionButton() {
-    collisionButton.textContent = collisionEnabled ? tr('Collision monitor on') : tr('Collision monitor off');
+    collisionButton.textContent = collisionEnabled ? tr('srf-nav.slam.collision_monitor_on') : tr('srf-nav.slam.collision_monitor_off');
     collisionButton.className = collisionEnabled ? 'primary' : 'danger';
   }
 
@@ -71,7 +71,7 @@ export function init(host) {
     if (match) {
       collisionEnabled = match[1] === '1';
       updateCollisionButton();
-      setLevel(collision, collisionEnabled ? tr('on') : tr('off'), collisionEnabled ? 'ok' : 'warn');
+      setLevel(collision, collisionEnabled ? tr('srf-nav.slam.on') : tr('srf-nav.slam.off'), collisionEnabled ? 'ok' : 'warn');
     } else {
       setLevel(collision, message.data || '-');
     }
@@ -90,6 +90,6 @@ export function init(host) {
     drawSlamConfig(setup, config);
     const waiting = Boolean(config?.nodes.length) && !config.started;  // 노드가 아직 없다: 시작은 그 앱의 단추로
     slamButton.disabled = waiting;
-    slamButton.title = waiting ? tr('This app has not started SLAM yet. Start it with [Start] of the app') : '';
+    slamButton.title = waiting ? tr('srf-nav.slam.this_app_has_not_started') : '';
   });
 }
