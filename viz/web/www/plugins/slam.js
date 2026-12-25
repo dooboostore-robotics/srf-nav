@@ -151,9 +151,9 @@ export function init(host) {
   let loadedMap = '';
   const slamButton = button(buttons, tr('Start SLAM'), async () => {
     const target = slamMode === 'mapping' ? 'idle' : 'mapping';
+    setLevel(mode, `slam_mode: ${target}`, 'warn');  // 먼저: 답보다 slam_status 가 먼저 올 수 있다
     try {
       await toTargets('map/slam_mode', { mode: target }, (value) => value.ok);
-      setLevel(mode, `slam_mode: ${target}`, 'warn');
     } catch (error) {
       setLevel(mode, tr('slam_mode not changed: %s', error.message), 'bad');
     }

@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Web viewer, SLAM / Map panel: after Start or Stop SLAM the state stayed orange (`slam_mode: mapping`) although it had changed.
 - Regulated Pure Pursuit turned to the goal yaw as soon as the end of the path was near, even on the way out of a path that comes back past its end. controller_server (rightly) did not count that as reached, so the robot stood there. Now it turns only when the carrot is the end of the path and closer than `goal_dist_tol`, and only with `use_rotate_to_heading` (as in Nav2). With `use_rotate_to_heading` on (the default), only paths that start or pass within `goal_dist_tol` of their own end and then go farther than the lookahead distance drive differently; other arrivals are as before.
 - planner_server: `compute_path_to_pose` and `compute_path_through_poses` run on their own threads and could be inside the same planner plugin at once. Now one at a time, as in Nav2.
 - frontier_explorer counted a goal that bt_navigator could not reach (`Succeeded` with an `error_code`) as reached. It is in `failed` now.
