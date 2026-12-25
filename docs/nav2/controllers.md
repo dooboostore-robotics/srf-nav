@@ -1,3 +1,5 @@
+English · [한국어](controllers_KO.md)
+
 # Local controller plugins — RPP, DWB, MPPI, Rotation Shim
 
 > **Summary**: The four "current pose, velocity, path, local costmap → velocity (linear x, angular, optionally linear y)" calculators that controller_server calls every cycle, and how to write your own.
@@ -26,28 +28,30 @@ All plugin parameters are declared on the controller_server node as **`<id>.<nam
 ## Common contract
 
 ```cpp
+// from srf_nav/controllers/controller.hpp, shortened
 class NavControllerPlugin {
-  virtual void configure(Node& node, const std::string& name);   // declare parameters
-  virtual Velocity compute_velocity_commands(const Pose2& pose, const Velocity& velocity,
-                                             const std::vector<Pose2>& path,
-                                             const Costmap& costmap, double dt) = 0;
-  const std::vector<Pose2>& local_plan() const;   // published on the local_plan topic
+  virtual void configure(srf_engine::Node& node, const std::string& name);   // declare parameters
+  virtual srf_nav::Velocity compute_velocity_commands(const srf_nav::Pose2& pose, const srf_nav::Velocity& velocity,
+                                                      const std::vector<srf_nav::Pose2>& path,
+                                                      const srf_nav::Costmap& costmap, double dt) = 0;
+  const std::vector<srf_nav::Pose2>& local_plan() const;   // published on the local_plan topic
   virtual std::string type() const = 0;
+  virtual std::string description() const;       // one line for list_plugins (default: type())
 };
 ```
 
 - `pose` and `path` are in the **local costmap frame** (usually `odom`), `velocity` is the velocity from the `odom` topic, and `dt` = `1/controller_frequency`.
-- If it cannot move, it throws `ControllerError(FollowPathResult::NO_VALID_CONTROL, "…")` → that goal fails.
+- If it cannot move, it throws `ControllerError(FollowPathResult::NO_VALID_CONTROL, "…")` → that goal fails, at once or after `failure_tolerance` ([controller_server](controller_server.md#parameters)).
 - [controller_server](controller_server.md) handles the arrival check, final rotation, speed limit, and progress checking, so the plugin only has to compute "the velocity right now".
 
 ## Regulated Pure Pursuit (RPP)
 
 ```mermaid
 flowchart TD
-  A["find the closest point on the path"] --> B{"distance to end < goal_dist_tol?"}
+  A["find the closest point on the path"] --> C["first point at least lookahead away = carrot<br/>(with use_velocity_scaled_lookahead_dist,<br/>|v|·lookahead_time clamped to min~max)"]
+  C --> B{"carrot = end of the path and<br/>closer than goal_dist_tol?<br/>(use_rotate_to_heading)"}
   B -- yes --> B1["v=0, rotate to goal yaw"]
-  B -- no --> C["first point at least lookahead away = carrot<br/>(with use_velocity_scaled_lookahead_dist,<br/>|v|·lookahead_time clamped to min~max)"]
-  C --> D{"carrot heading angle > rotate_to_heading_min_angle?<br/>(use_rotate_to_heading)"}
+  B -- no --> D{"carrot heading angle > rotate_to_heading_min_angle?<br/>(use_rotate_to_heading)"}
   D -- yes --> D1["v=0, rotate in place<br/>(limited by angular accel and stoppable speed)"]
   D -- no --> E["curvature κ = 2y / L²"]
   E --> F["sharp-turn slowdown: if radius < min_radius<br/>v ∝ radius (at least min_speed)"]
@@ -75,9 +79,9 @@ flowchart TD
 | `regulated_linear_scaling_min_speed` | double | `0.05` | Minimum speed in sharp turns |
 | `approach_velocity_scaling_dist` | double | `0.6` | Distance at which the approach slowdown starts (m, path length) |
 | `min_approach_linear_velocity` | double | `0.05` | Minimum approach speed |
-| `use_collision_detection` | bool | `true` | Collision check along the predicted arc |
+| `use_collision_detection` | bool | `true` | Collision check along the predicted arc, and with a `footprint` also while rotating in place |
 | `max_allowed_time_to_collision_up_to_carrot` | double | `1.0` | Time horizon for the collision check (s) |
-| `goal_dist_tol` | double | `0.2` | Only rotate when the end point is closer than this |
+| `goal_dist_tol` | double | `0.2` | Only rotate (to the goal yaw) when the carrot is closer than this, as in Nav2 |
 
 All numeric parameters must be > 0.
 
@@ -130,7 +134,7 @@ Critics (each weighted by `<id>.<Critic>.cost_weight`):
 | `GoalAngleCritic` | distance to goal < `GoalAngleCritic.threshold_to_consider` | Trajectory yaw ↔ goal yaw difference |
 | `PathAlignCritic` | distance to goal ≥ the GoalAngle threshold | Trajectory points (every 3rd) ↔ path distance |
 | `PathFollowCritic` | distance to goal ≥ `PathFollowCritic.threshold_to_consider` | Trajectory end ↔ the point `offset_from_furthest` ahead on the path |
-| `PathAngleCritic` | when the direction to the point ahead is off by more than `max_angle_to_furthest` | How much the trajectory points fail to face the point ahead |
+| `PathAngleCritic` | distance to goal ≥ the GoalAngle threshold, and when the direction to the point ahead is off by more than `max_angle_to_furthest` | How much the trajectory points fail to face the point ahead |
 | `PreferForwardCritic` | always | Reverse distance |
 
 | Parameter (after `<id>.`) | Type | Default | Validation |
@@ -166,7 +170,7 @@ stateDiagram-v2
   Rotating: v = 0, rotate in place
 ```
 
-- **Heading difference**: picks the first point at least `forward_sampling_distance` from the path's **first point**, and takes the difference between the robot yaw and either the angle from the robot to that point (default) or that point's yaw (`use_path_orientations=true`).
+- **Heading difference**: picks the first point at least `forward_sampling_distance` from the path's **first point** (the last point if none is that far), and takes the difference between the robot yaw and either the angle from the robot to that point (default) or that point's yaw (`use_path_orientations=true`).
 - Entry and exit thresholds differ (hysteresis), so it doesn't chatter at the boundary.
 - Rotation targets `rotate_to_heading_angular_vel`, clamped by the angular acceleration `max_angular_accel` and by "the speed at which it can still stop at that angle". The current angular velocity is the `odom` value with `closed_loop=true`, otherwise the last value it published.
 - If the cost of the robot's cell is at least `max_cost_threshold` before rotating, `NO_VALID_CONTROL`.
@@ -188,6 +192,8 @@ stateDiagram-v2
 ## Example
 
 ```cpp
+#include "srf_nav/nodes/controller_server_node.hpp"
+
 // Rotation Shim in front, with DWB as the primary
 std::map<std::string, srf_engine::ParamValue> params{
     {"controller_plugins", std::vector<std::string>{"FollowPath"}},
@@ -201,6 +207,8 @@ srf_nav::ControllerServerNode controller(context, *local, "controller_server", p
 Testing a plugin alone, without the server (the same approach as the test `nav2_controller_plugins_choose_motion`):
 
 ```cpp
+#include "srf_nav/controllers/controller_plugins.hpp"
+
 srf_engine::Node host(context, "plugin_host");
 srf_nav::RegulatedPurePursuitController rpp;
 rpp.configure(host, "FollowPath");
@@ -210,6 +218,8 @@ auto cmd = rpp.compute_velocity_commands(pose, srf_nav::Velocity{}, path, costma
 ## Writing your own
 
 ```cpp
+#include "srf_nav/controllers/controller_plugins.hpp"
+
 class MyController final : public srf_nav::NavControllerPlugin {
  public:
   void configure(srf_engine::Node& node, const std::string& name) override {
@@ -233,7 +243,7 @@ registry.add("my_pkg::MyController", [] { return std::make_unique<MyController>(
 // ControllerServerNode(context, local, name, params, registry)
 ```
 
-`controller.hpp` provides the helpers `closest_index`, `to_robot`, `blocked`, `distance_to_path`, `simulate`, and `wrap_angle`.
+`controller.hpp` provides the helpers `closest_index` (looks along the next 1 m of the path, repeated while it gets closer), `advance_along_path`, `path_length`, `to_robot`, `blocked`, `in_collision` (footprint or center cell, at the robot's height), `distance_to_path`, `simulate`, and `wrap_angle`.
 
 ## Compared with ROS 2 Nav2
 
@@ -246,7 +256,7 @@ registry.add("my_pkg::MyController", [] { return std::make_unique<MyController>(
 ## Caveats and limitations
 
 - RPP's and DWB's "only rotate near the end point" branches are preempted by controller_server's `xy_goal_tolerance` (default 0.25), so if the plugin values (`goal_dist_tol`, `xy_goal_tolerance`, default 0.2) are smaller than the server's, they are effectively never used.
-- Rotation Shim measures the heading difference **relative to the path's first point**. bt_navigator sends a new path from the robot's position every `replanning_period`, so this is usually fine, but given a long path without replanning, heading decisions can go wrong mid-drive.
+- Rotation Shim measures the heading difference **relative to the path's first point**. controller_server cuts off the part already driven, so that point is next to the robot. Without the server, cut the path yourself.
 - MPPI ignores the `dt` argument and rolls out with `model_dt`.
 
 ## Related docs

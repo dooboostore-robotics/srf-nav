@@ -1,3 +1,5 @@
+English · [한국어](planners_KO.md)
+
 # Global planner plugins — Navfn, Theta\*, Smac 2D, Smac Hybrid
 
 > **Summary**: The four "start → goal path on the costmap" calculators that planner_server calls, and how to write your own.
@@ -38,7 +40,7 @@ flowchart TD
   F -- yes --> S["search"]
   G --> S
   S -- no path --> E5["NO_VALID_PATH"]
-  S -- iteration limit --> E6["TIMEOUT (Smac only)"]
+  S -- iteration limit --> E6["TIMEOUT<br/>(Smac, and every 3D search)"]
   S --> OK["list of (x, y) points"]
 ```
 
@@ -56,7 +58,7 @@ planner_server calls `create_plan_3d`. When the costmap has height layers ([cost
 - Theta\*: any-angle, weights `w_euc_cost` / `w_traversal_cost`.
 - Smac 2D: A\* with `cost_travel_multiplier` and `max_iterations`; **no path smoothing** in 3D.
 
-Start or goal outside the height layers gives `START_OUTSIDE_MAP` / `GOAL_OUTSIDE_MAP`. Smac Hybrid and custom plugins that only implement `create_plan` get the 2D path with an altitude ramp.
+The 3D search of Navfn and Theta\* stops with `TIMEOUT` after 10,000,000 cells; Smac 2D uses its `max_iterations`. Start or goal outside the height layers gives `START_OUTSIDE_MAP` / `GOAL_OUTSIDE_MAP`. Smac Hybrid and custom plugins that only implement `create_plan` get the 2D path with an altitude ramp.
 
 ## Navfn
 
@@ -71,7 +73,7 @@ Start or goal outside the height layers gives `START_OUTSIDE_MAP` / `GOAL_OUTSID
 
 ## Theta\*
 
-- Expands cells like A\*, but when moving to a neighbor, **if the grandparent cell has line of sight to it (every cell on the Bresenham line is traversable)**, the parent is replaced by the grandparent, skipping the vertex.
+- Expands cells like A\*, but when moving to a neighbor, **if the grandparent cell has line of sight to it (every cell the straight line touches is traversable)**, the parent is replaced by the grandparent, skipping the vertex.
 - Segment cost = length × (`w_euc_cost` + `w_traversal_cost` × average cost along the line / 252).
 - The result fills in points between vertices at cell-size spacing.
 
@@ -127,6 +129,8 @@ flowchart LR
 ## Example
 
 ```cpp
+#include "srf_nav/nodes/planner_server_node.hpp"
+
 srf_nav::PlannerServerNode planner(
     context, *global, "planner_server",
     {{"planner_plugins", std::vector<std::string>{"GridBased", "Hybrid"}},
@@ -141,6 +145,8 @@ srf_nav::PlannerServerNode planner(
 ## Writing your own
 
 ```cpp
+#include "srf_nav/planners/planner_plugins.hpp"
+
 class StraightLine final : public srf_nav::NavPlannerPlugin {
  public:
   std::vector<std::pair<double, double>> create_plan(const srf_nav::Costmap& costmap,
@@ -157,11 +163,11 @@ registry.add("my_pkg::StraightLine", [] { return std::make_unique<StraightLine>(
 // PlannerServerNode(context, global, name, params, registry)
 ```
 
-Override `create_plan_3d` as well if the planner should use the height layers (`plan_voxels` is the shared voxel search). If you need parameters, override `configure(Node& node, const std::string& name)` and call `node.declare_parameter(name + ".x", …)`. `global_planner.hpp` provides the helpers `endpoints`, `make_passable`, `walk_back`, `to_world`, `densify`, and `line_cells_bresenham`.
+Override `create_plan_3d` as well if the planner should use the height layers (`plan_voxels` is the shared voxel search). If you need parameters, override `configure(Node& node, const std::string& name)` and call `node.declare_parameter(name + ".x", …)`. `global_planner.hpp` provides the helpers `endpoints`, `make_passable`, `line_clear` (line of sight), `walk_back`, `to_world`, `densify`, `with_altitude`, and `line_cells_bresenham`. Override `description()` for the line that `planner_server/list_plugins` shows.
 
 ## Compared with ROS 2 Nav2
 
-- **Same**: plugin names, main parameter names and defaults, error codes.
+- **Same**: plugin names, main parameter names and defaults, the error codes of `compute_path_to_pose`.
 - **Different**: all are **simplified reimplementations**.
   - Navfn outputs the cell path of a grid Dijkstra/A\* as is, rather than the original's potential field interpolation and gradient descent.
   - Smac 2D's smoother is simple iterative smoothing, and Smac Hybrid has no analytic expansion, goal heading matching, or path smoothing.

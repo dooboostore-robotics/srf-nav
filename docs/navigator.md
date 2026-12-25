@@ -1,3 +1,5 @@
+English · [한국어](navigator_KO.md)
+
 # navigator — lightweight navigation (A* path + path following)
 
 > **Summary**: Takes `goal_pose` (a single goal) or `goal_poses` (multiple goals), builds a **path with A\*** on `map`, and follows it by steering toward a point ahead (lookahead). The resulting velocity is published on `cmd_vel_nav`. A minimal version of nav2 (planner + controller + BT) squeezed into one node.
@@ -61,14 +63,14 @@ On a size-0 map (map_server `unload_map`) it reports "map unloaded", and on a ma
 - If the start or goal cell is blocked, it moves to the nearest free cell within a radius of 24 cells.
 - 8-way moves (diagonals are forbidden if either side cell is blocked — no corner cutting). Cell cost is `distance moved + 0.01 × inflation value`, so paths slightly away from walls are preferred.
 - `goal_poses` plans each segment between consecutive goals and merges them into one path. If any segment fails, the whole request is rejected. Goals that cannot be transformed are skipped.
-- The plan is published on `plan` (latched). `preview_*` only plans and publishes; the robot doesn't move.
+- The plan is published on `plan` (latched). `preview_*` only plans and publishes; the robot doesn't move. A preview replaces the goal in progress, so cancel first if the robot is driving.
 
 ### 3. Following (`controller_frequency` Hz)
 
 1. If the distance to the end of the current segment is within `xy_tolerance`:
    - Heading error within `yaw_tolerance` → for an intermediate goal, next segment ("waypoint reached"); for the final goal, stop ("reached").
    - Otherwise rotate in place, `w = clamp(1.5 × error, ±wz_max)` ("aligning waypoint").
-2. Otherwise, take as the target the first path point at least `lookahead` m beyond the closest point on the path, and with the heading error `e` toward it:
+2. Otherwise, take as the target the first path point, from the closest one on, that is at least `lookahead` m from the robot, and with the heading error `e` toward it:
    - `|e| > 1.2 rad` → rotate in place, `w = clamp(1.8e, ±wz_max)`
    - otherwise → `v = vx_max × max(0.25, 1 − |e|/1.6)`, `w = clamp(1.8e, ±wz_max)`
 3. Publishes `local_costmap/costmap` (a `local_costmap_size` m square around the robot, cropped from the global grid) every `costmap_period`.
@@ -112,6 +114,7 @@ An empty `goal_poses` (0 poses) clears the goals and stops ("no goals").
 | `yaw_tolerance` | double | `0.35` | > 0 | Arrival heading (rad) |
 | `local_costmap_size` | double | `4.0` | > 0 | Local costmap side length (m) |
 | `costmap_period` | double | `0.5` | > 0 | Local costmap publish period (s) |
+| `enable_plan` · `enable_goal_status` · `enable_cmd_vel` · `enable_global_costmap` · `enable_local_costmap` | bool | `true` | | Publish that topic |
 
 ## Example
 
@@ -127,7 +130,8 @@ srf_engine::msgs::PoseStamped goal;
 goal.header.frame_id = "map";
 goal.pose.position = {2.0, 1.0, 0.0};
 goal.pose.orientation = srf_engine::math::from_yaw(1.57);
-publish("goal_pose", goal);
+srf_engine::Node my_node(context, "my_node");
+my_node.publish("goal_pose", goal);
 ```
 
 State: `navigator.active()`, `path_size()`.
@@ -141,8 +145,8 @@ State: `navigator.active()`, `path_size()`.
 ## Caveats and limitations
 
 - Unknown cells (−1) are not traversable, so during SLAM it won't plan into areas not yet seen.
-- When a new map arrives (possibly every second during mapping), **the goal in progress is canceled**. For driving while mapping, use [frontier_explorer](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/frontier_explorer.md) + nav2.
-- Without a pose (`map → base_footprint` TF), it rejects the goal with "no map pose (Initialpose Estimate first)".
+- When a new map arrives (possibly every second during mapping), **the goal in progress is canceled**. For driving while mapping, use [frontier_explorer](frontier_explorer.md) + nav2.
+- Without a pose (`map → base_footprint` TF), it rejects the goal with "no map pose (2D Pose Estimate first)".
 - It never drives backward.
 
 ## Related docs

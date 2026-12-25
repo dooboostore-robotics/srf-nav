@@ -75,9 +75,6 @@ Velocity RegulatedPurePursuitController::compute_velocity_commands(const Pose2& 
     }
     return Velocity{0.0, w};
   };
-  if (std::hypot(goal.x - pose.x, goal.y - pose.y) < goal_dist_tol_.value()) {
-    return turn(wrap_angle(goal.yaw - pose.yaw));
-  }
   double lookahead = lookahead_dist_.value();
   if (use_velocity_scaled_lookahead_dist_.value()) {
     lookahead = std::min(max_lookahead_dist_.value(),
@@ -97,15 +94,15 @@ Velocity RegulatedPurePursuitController::compute_velocity_commands(const Pose2& 
         break;
       }
     }
-  Pose2 carrot = path[end - 1];
-  for (std::size_t index = start; index < end; ++index) {
-    if (std::hypot(path[index].x - pose.x, path[index].y - pose.y) >= lookahead) {
-      carrot = path[index];
-      break;
-    }
-  }
+  std::size_t carrot_index = start;
+  while (carrot_index + 1 < end && std::hypot(path[carrot_index].x - pose.x, path[carrot_index].y - pose.y) < lookahead) ++carrot_index;
+  const Pose2 carrot = path[carrot_index];
   carrot_.push_back(carrot);
   const auto [cx, cy] = to_robot(pose, carrot.x, carrot.y);
+  // 끝 방향 맞추기 (nav2 shouldRotateToGoalHeading, use_rotate_to_heading 일 때만): carrot 이 경로의 끝일 때만 본다 — 끝점 옆을 지나 나갔다 돌아오는 경로에서 가는 길에 멈춰 섰다
+  if (use_rotate_to_heading_.value() && carrot_index + 1 == path.size() && std::hypot(cx, cy) < goal_dist_tol_.value()) {
+    return turn(wrap_angle(goal.yaw - pose.yaw));
+  }
   const double angle = std::atan2(cy, cx);
   if (use_rotate_to_heading_.value() && std::abs(angle) > rotate_to_heading_min_angle_.value()) {
     return turn(angle);

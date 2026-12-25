@@ -37,6 +37,8 @@ class PlannerServerNode final : public srf_engine::Node {
       const srf_nav::ComputePathToPoseGoal& goal);
   [[nodiscard]] srf_nav::ComputePathThroughPosesResult compute_path_through_poses(
       const srf_nav::ComputePathThroughPosesGoal& goal);
+  // nav2 is_path_valid 서비스. 지도 · 로봇 위치를 모르면 된다고 답한다 (nav2 와 같이)
+  [[nodiscard]] srf_nav::IsPathValidResponse is_path_valid(const srf_nav::IsPathValidRequest& request) const;
   [[nodiscard]] std::vector<std::string> planner_ids() const;
 
  private:
@@ -47,6 +49,7 @@ class PlannerServerNode final : public srf_engine::Node {
   CostmapNode& costmap_;
   PlannerRegistry registry_;
   std::map<std::string, std::unique_ptr<NavPlannerPlugin>> planners_;
+  std::mutex planning_;  // 액션 둘은 스레드가 따로다: 플러그인에는 하나씩 (nav2 도 두 콜백을 dynamic_params_lock_ 하나로 잠근다)
   srf_engine::Parameter<std::vector<std::string>> planner_plugins_;
   srf_engine::Parameter<std::string> plan_topic_;
   srf_engine::Parameter<bool> plan_3d_;  // false: 높이 층 costmap 이어도 2D 로 찾는다 (바퀴 로봇 — 3D 탐색은 높이 층에 없는 2D 지도의 벽을 모른다)

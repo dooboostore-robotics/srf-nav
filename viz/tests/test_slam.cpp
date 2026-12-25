@@ -93,9 +93,9 @@ SRF_TEST(slam_page_lists_maps_toggles_saves_and_confirms_delete) {
 // 적용된 구성: 이름을 모르는 노드들에서도 내는 토픽으로 SLAM 을 찾고, 플러그인 · 켜진 기능 · Hz · 진단의 말 · 채우기 값을 읽고 바꾼다
 SRF_TEST(slam_config_reads_the_nodes_of_the_running_app) {
   srf_engine::Context::Options robot_options, viz_options;
-  robot_options.network.name = "robot", robot_options.network.host = "127.0.0.1", robot_options.network.port = 0;
+  robot_options.network.security = false, robot_options.network.name = "robot", robot_options.network.host = "127.0.0.1", robot_options.network.port = 0;
   srf_engine::Context robot(robot_options);
-  viz_options.network.name = "viz", viz_options.network.add_server("127.0.0.1", robot.peer_network()->port());
+  viz_options.network.security = false, viz_options.network.name = "viz", viz_options.network.add_server("127.0.0.1", robot.peer_network()->port());
   srf_engine::Context viz(viz_options);
 
   srf_engine::Node slam(robot, "my_slam"), other(robot, "camera");

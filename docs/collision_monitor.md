@@ -1,3 +1,5 @@
+English · [한국어](collision_monitor_KO.md)
+
 # collision_monitor — the last safety stage (checks velocity commands against lidar)
 
 > **Summary**: Checks the velocity command just before it reaches the hardware against **lidar points + polygons/circles around the robot**. A zone can change its shape with the velocity (`velocity_polygon`). If an obstacle is inside a zone, it stops (`stop`), slows down (`slowdown`), or limits (`limit`) the command before publishing it on `cmd_vel`. A minimal version of nav2's `collision_monitor`.
@@ -55,14 +57,14 @@ flowchart TD
    - `approach` → currently handled the same as `slowdown` (no time-to-collision computation as in nav2)
    - A `velocity_polygon` zone first picks its shape by the command ([below](#zones-that-depend-on-the-velocity)).
 4. **Escape exceptions** (only when a `stop` zone blocks; never for `velocity_polygon`):
-   - If a front zone (one with points where x > 0) blocks and the command is **reverse**, reversing is allowed at `reverse_escape_ratio`.
+   - If a front zone (one whose shape has a corner at x > 0) blocks and the command is **reverse**, reversing is allowed at `reverse_escape_ratio`.
    - If the command is an **in-place rotation** (linear velocity ≈ 0) and the nearest point is at least `rotation_clearance` away, rotation is allowed at angular velocity × `rotation_escape_ratio`.
    (These let a robot that stopped in front of a wall get out.)
 5. **Pick the result**: among all zone results, publishes the one with the smallest absolute linear velocity (on a tie, the smaller angular velocity).
    - **Sideways commands** (`linear.y ≠ 0`): the points are rotated so the direction of travel counts as "forward", and the resulting speed ratio applies to `linear.x` and `linear.y`. The zones are not rotated, so this is approximate for elongated ones. `velocity_polygon` zones see the points as they are.
    - `linear.z` passes through unchecked (set to 0 only for "no fresh observation").
 6. **Teleop bypass**: with `ignore_collision_during_teleop=true`, checking is turned off while `teleop_topic` (or a topic in `ignore_topics`) has received a command within the last `teleop_timeout` seconds (the command itself still comes from `cmd_vel_in_topic`; the teleop topic is used only to know that "a human is driving").
-7. **Status**: publishes strings such as `"enabled"`, `"disabled"`, `"enabled | PolygonStop: stop"`, `"enabled | no fresh observation: stop"`, latched, **only when they change**.
+7. **Status**: publishes strings such as `"enabled"`, `"disabled"`, `"enabled | PolygonStop: stop"`, `"enabled | no fresh observation: stop"`, `"enabled | teleop: collision check off"`, latched, **only when they change**.
 
 ## Interface
 
@@ -74,7 +76,7 @@ flowchart TD
 | In | value of `<source>.topic` (default `scan`) | `sensor_msgs/LaserScan` | `QOS_SENSOR_DATA` | Observations |
 | In | value of `teleop_topic` (default `cmd_vel_teleop`) | `geometry_msgs/Twist` | `QOS_COMMAND` | Human control detection |
 | In | `tf`, `tf_static` | `tf2_msgs/TFMessage` | `QOS_TF` / `QOS_TF_STATIC` | Scan → body transform |
-| Out | value of `cmd_vel_out_topic` (default `cmd_vel`) | `geometry_msgs/Twist` | `QOS_COMMAND` | Safe command |
+| Out | value of `cmd_vel_out_topic` (default `cmd_vel`) | `geometry_msgs/Twist` | `QOS_CMD_VEL` (dropped once older than 0.3 s) | Safe command |
 | Out | value of `status_topic` (default `collision_status`) | `std_msgs/String` | `QOS_LATCHED` | Status string |
 
 ### Parameters
@@ -98,6 +100,7 @@ flowchart TD
 | `slowdown_rotation` | bool | `true` | | `false`: slowdown zones do not scale in-place rotation |
 | `polygons` | string[] | `["PolygonStop", "PolygonSlow"]` | | List of zone names (read-only) |
 | `observation_sources` | string[] | `["scan"]` | | List of source names (read-only) |
+| `enable_cmd_vel` · `enable_collision_status` | bool | `true` | | Publish that topic. Without `cmd_vel` the robot stands (one zero is sent first); to turn off only the check, use `enabled` |
 
 Per zone (`<zone>.` prefix):
 
@@ -167,7 +170,7 @@ collision_monitor:
 - `rotation_clearance` and the reverse escape stay for the other zones. They do not weaken a `velocity_polygon`: each zone is judged alone and the slowest result wins. `slowdown_rotation` does not apply to it either.
 - With such a zone for both turns, set `rotation_clearance: 0.0` and `rotation_escape_ratio: 1.0`. The front `stop` zone then no longer judges turns in place by one distance, and the shapes above do it alone. Without a `velocity_polygon` for turns, never set it to 0.
 
-Measured with this body, this file `slowdown_rotation: false` and a front zone of x 0…0.13, y ±0.14: 300 made-up scenes with one straight wall 0.5–10.5 cm from the body, asked to turn 90° in place.
+Measured with this body, `slowdown_rotation: false` and a front zone of x 0…0.13, y ±0.14: 300 made-up scenes with one straight wall 0.5–10.5 cm from the body, asked to turn 90° in place.
 
 | | touched the wall | finished | stopped | could turn neither way after stopping |
 |---|---|---|---|---|
@@ -209,7 +212,7 @@ To turn it off/on at runtime, change `enabled` via `collision_monitor/set_parame
 - The zone list (`polygons`), sources, and the subscribed topic names (`cmd_vel_in_topic`, `teleop_topic`, `ignore_topics`, `<source>.topic`) are read-only: they are fixed at construction. Everything else, including each zone's shape, radius, action and limits, can be changed at runtime.
 - In the status string, `limit` and `approach` are also shown as `"slowdown"`.
 - Points closer than the lidar's `range_min` are not seen by any zone.
-- Without a TF between the scan and the body (`base_footprint → base_scan`), no observations are produced and the robot **stays stopped**. Check [robot_state_publisher](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/robot_state_publisher.md) first.
+- Without a TF between the scan and the body (`base_footprint → base_scan`), no observations are produced and the robot **stays stopped**. Check [robot_state_publisher](https://github.com/dooboostore-robotics/srf-tf/blob/main/docs/robot_state_publisher.md) first.
 - Scans received while `enabled=false` are dropped, so right after re-enabling it may briefly stop with "no fresh observation".
 
 ## Related docs

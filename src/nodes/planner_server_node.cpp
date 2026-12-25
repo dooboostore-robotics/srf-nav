@@ -47,6 +47,8 @@ PlannerServerNode::PlannerServerNode(srf_engine::Context& context, CostmapNode& 
   create_service<srf_engine::msgs::String, srf_engine::msgs::String>(this->name() + "/list_plugins", [this](const srf_engine::msgs::String&) {
     return srf_engine::msgs::String{plugins_json(planners_, registry_)};
   });
+  create_service<srf_nav::IsPathValidRequest, srf_nav::IsPathValidResponse>(
+      srf_nav::IS_PATH_VALID_SERVICE, [this](const srf_nav::IsPathValidRequest& request) { return is_path_valid(request); });
   action_ = std::make_unique<srf_engine::ActionServer<srf_nav::ComputePathToPoseGoal,
                                           srf_nav::ComputePathToPoseFeedback,
                                           srf_nav::ComputePathToPoseResult>>(
@@ -74,6 +76,33 @@ PlannerServerNode::~PlannerServerNode() {
     through_action_->shutdown();
   }
   shutdown();  // 타이머·구독 콜백이 멤버를 만지기 전에 멈춘다
+}
+
+srf_nav::IsPathValidResponse PlannerServerNode::is_path_valid(const srf_nav::IsPathValidRequest& request) const {
+  srf_nav::IsPathValidResponse response;
+  const auto costmap = costmap_.costmap();
+  const auto robot = costmap_.get_robot_pose();
+  const auto& poses = request.path.poses;
+  if (!costmap || !robot || poses.empty()) return response;
+  const auto from_robot = [&](std::size_t i) { return std::hypot(poses[i].pose.position.x - robot->x, poses[i].pose.position.y - robot->y); };
+  std::size_t closest = 0;
+  for (std::size_t i = 1; i < poses.size(); ++i)
+    if (from_robot(i) < from_robot(closest)) closest = i;
+  std::vector<Pose2> starts{Pose2{robot->x, robot->y, 0.0}};  // 구간의 시작들: 로봇, 그리고 가운데 목표
+  for (const auto& waypoint : request.waypoints)
+    if (const auto at = pose_in_frame(waypoint, costmap_.global_frame())) starts.push_back(*at);
+  const auto from_start = [&](const srf_engine::msgs::Point& p) {
+    return std::any_of(starts.begin(), starts.end(), [&](const Pose2& s) { return std::hypot(p.x - s.x, p.y - s.y) <= 0.3; });
+  };
+  // 막혔다의 뜻은 계획할 때와 같게: 구간의 시작 0.3 m 안은 팽창 띠를 지나게 해 준다 (벽 옆에 선 로봇), 끝점은 계획이 tolerance 로 옮긴 목표 대신 넣은 것이라 안 본다
+  for (std::size_t i = closest; i + 1 < poses.size(); ++i) {
+    const auto cell = costmap->world_to_map(poses[i].pose.position.x, poses[i].pose.position.y);
+    if (!cell) continue;
+    const auto cost = costmap->cost(cell->first, cell->second);
+    if (cost == LETHAL_OBSTACLE || (cost == INSCRIBED_INFLATED_OBSTACLE && !from_start(poses[i].pose.position)))
+      response.is_valid = false, response.invalid_pose_indices.push_back(static_cast<std::int32_t>(i));
+  }
+  return response;
 }
 
 std::vector<std::string> PlannerServerNode::planner_ids() const {
@@ -150,8 +179,10 @@ srf_nav::ComputePathToPoseResult PlannerServerNode::plan_path(
   if (keep_altitude_.value() && target->z == 0.0) target->z = start.z;  // 드론에 2D 목표 (z 0): 바닥으로 내려가지 않고 지금 높이로 간다
   try {
     // 높이까지 (드론): 높이 층 costmap 이면 3D 로 찾고, 아니면 2D 경로에 시작 → 목표 높이를 잇는다 (지상 로봇은 모두 0)
+    std::unique_lock<std::mutex> lock(planning_);
     std::vector<srf_engine::msgs::Point> points = plan_3d_.value() ? planner_it->second->create_plan_3d(*costmap, start, *target)
                                                                   : planner_it->second->NavPlannerPlugin::create_plan_3d(*costmap, start, *target);  // 2D + 높이 잇기
+    lock.unlock();
     if (points.empty()) {
       points.push_back(srf_engine::msgs::Point{target->x, target->y, target->z});
     }

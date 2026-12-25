@@ -1,3 +1,5 @@
+English · [한국어](bt_navigator_KO.md)
+
 # bt_navigator — the navigation conductor
 
 > **Summary**: Handles the `navigate_to_pose` and `navigate_through_poses` actions: asks planner_server for a path, has controller_server follow it, and on failure recovers via behavior_server and replans.
@@ -58,7 +60,8 @@ stateDiagram-v2
 1. Starting from the robot's TF pose, calls **`compute_path_to_pose` (use_start=true) for each waypoint** to get segment paths and concatenates them (keeping only one copy of each shared joint point). If any fails, `"plan failed"`.
 2. Publishes the merged path on the `plan` topic (latched) and sends it as a single `follow_path`.
 3. When the robot comes **within 0.25 m** of the current waypoint, `current_waypoint` is incremented (for feedback).
-4. If the follow ends with `NONE`, `"reached"`; otherwise `"failed"`. **No recovery or replanning.**
+4. With `replan_through_poses=true` (off by default), every `replanning_period` it asks planner_server whether the path is still free ([`is_path_valid`](planner_server.md)). While it is, nothing changes. When something blocks it, the waypoints already passed are dropped (Nav2's `RemovePassedGoals`) and the rest is planned again from the robot: a new `follow_path` on success; if there is no way through, or a waypoint itself is blocked, the follow is canceled (the robot stops) and it ends as a planning failure. The caller decides whether to wait and ask again.
+5. If the follow ends with `NONE`, `"reached"`; otherwise `"failed"`. **No recovery.**
 
 ## Interface
 
@@ -87,7 +90,8 @@ stateDiagram-v2
 | Arrived | Succeeded | `NONE`(0) | empty string |
 | Canceled | Canceled | `NONE`(0) | `"취소"` ("canceled") |
 | Preempted by a new goal | Succeeded | `NONE`(0) | `"새 경로로 바뀌었다"` ("switched to a new path") |
-| Planning failed | Succeeded | planner code (`2xx`) | planner message |
+| Planning failed (`navigate_to_pose`) | Succeeded | planner code (`2xx`) | planner message |
+| Planning failed (`navigate_through_poses`) | Succeeded | `UNKNOWN`(9000) | `"경로 계획 실패"` ("path planning failed"); the planner's reason is in the log |
 | Following failed | Succeeded | controller code (`1xx`) | controller message |
 | Server connection failure, etc. | Succeeded | `UNKNOWN`(9000) | exception message |
 
@@ -102,7 +106,7 @@ stateDiagram-v2
 | Direction | Name | Type | QoS | Description |
 |---|---|---|---|---|
 | Out | `goal_status` (parameter) | `std_msgs/String` | `QOS_LATCHED` | `planning` (through only) · `following` · `recovering` · `reached` · `failed` · `plan failed` · `canceled`. The same text is not republished |
-| Out | `plan` | `nav_msgs/Path` | `QOS_LATCHED` | An **empty path** on arrival, failure, or cancel (clears the display); the merged path for `through_poses` |
+| Out | `plan` | `nav_msgs/Path` | `QOS_LATCHED` | The merged path of `navigate_through_poses`, and an **empty path** (clears the display): `navigate_to_pose` on arrival and when the recoveries are used up; `navigate_through_poses` also on a following failure, a cancel, and when there is no way through while replanning |
 | In | `tf`, `tf_static` | `tf2_msgs/TFMessage` | | Robot pose |
 
 ### Parameters
@@ -110,11 +114,13 @@ stateDiagram-v2
 | Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
 | `replanning_period` | double | `1.0` | > 0 | Replanning interval while driving (s) |
+| `replan_through_poses` | bool | `false` | | `navigate_through_poses` replans when its path is blocked (needs planner_server in the same `Context`; if `is_path_valid` cannot be called, the path counts as free and a warning is logged) |
 | `number_of_recoveries` | int | `3` | ≥ 0 | Max number of recoveries on following failure |
 | `recovery_backup` | bool | `true` | | Whether recovery includes the backup step |
 | `global_frame` | string | `"map"` | | Frame for the robot pose and the empty path |
 | `robot_base_frame` | string | `"base_footprint"` | | Robot frame |
 | `status_topic` | string | `"goal_status"` | | Status text topic |
+| `enable_goal_status` · `enable_plan` | bool | `true` | | Publish that topic |
 
 ## Example
 
@@ -133,19 +139,20 @@ planner_server, controller_server, and behavior_server must be in the same `Cont
 
 ## Compared with ROS 2 Nav2
 
-- **Same**: action names, goal/feedback/result fields, error code values, and the default BT's "periodic replanning + recover and replan on failure" flow.
+- **Same**: action names, goal and result fields, and the default BT's "periodic replanning + recover and replan on failure" flow.
 - **Different**:
   - Goal height: `navigate_to_pose` passes goal z to the planner, which starts at the robot's TF height (see [planner_server](planner_server.md) `keep_altitude`).
   - It does not read BT XML. The flow is fixed in code and `behavior_tree` is ignored.
   - Recovery runs **spin → backup → wait all at once** (the Nav2 default BT rotates through them one per recovery and also includes clearing costmaps).
   - `distance_remaining` is the straight-line distance, not the path length.
   - Failures have action status `Succeeded`, not `Aborted`.
-  - `navigate_through_poses` plans each waypoint only once, with no replanning or recovery.
+  - Feedback has no `estimated_time_remaining`, and `navigate_through_poses` gives `current_waypoint` instead of `number_of_poses_remaining`. The codes 9000–9003 are ours: Nav2 (Jazzy) defines only `NONE` here.
+  - `navigate_through_poses` replans only with `replan_through_poses=true` and has no recovery. As in Nav2's `navigate_through_poses_w_replanning_and_recovery`, it replans when the path is no longer valid, not on every tick.
 
 ## Caveats and limitations
 
 - The recovery backup asks for 0.5 m at 0.1 m/s with `time_allowance=5 s`, so in practice it often **backs up for about 5 s and ends with a timeout** (the result is ignored, so this doesn't affect the flow).
-- If someone else sends `follow_path` directly and takes over the controller's goal, bt_navigator sees that result ("새 경로로 바뀌었다") and just keeps waiting. While using nav2, only bt_navigator should send `follow_path`.
+- If someone else sends `follow_path` directly and takes over the controller's goal, bt_navigator sees that result ("새 경로로 바뀌었다") and just keeps waiting (`navigate_through_poses` ends with `goal_status="failed"` and `error_code=NONE`). While using nav2, only bt_navigator should send `follow_path`.
 - `navigate_through_poses` builds its start pose with z = 0 and counts waypoints by xy distance only, so it is not suited to altitude goals.
 - Without the robot TF (`global_frame → robot_base_frame`), `through_poses` fails planning and `to_pose` feedback has an empty pose.
 

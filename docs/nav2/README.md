@@ -1,3 +1,5 @@
+English · [한국어](README_KO.md)
+
 # nav2 — autonomous navigation stack
 
 > **Summary**: A set of nodes that, given a single target pose on the map (`navigate_to_pose`), **plans a path (planner), follows it while producing velocity (controller), and recovers when stuck (behavior)**. Uses the same action names, messages, and plugin names as ROS 2 Nav2.
@@ -8,7 +10,7 @@
 - When you want to **choose a path planning algorithm** (Navfn / Theta\* / Smac) or path following algorithm (Pure Pursuit / DWB / MPPI), **or swap in your own**.
 - When you want to draw **no-go zones (keepout)** and **slow zones (speed)** on the map and have driving respect them.
 
-> A simpler alternative: the `srf_nav::NavigatorNode` node, a single A\* + Pure Pursuit node ([navigator.md](../navigator.md)). If you don't need plugins, recovery, or costmaps, it is lighter.
+> A simpler alternative: the `srf_nav::NavigatorNode` node, a single A\* + path following node ([navigator.md](../navigator.md)). If you don't need plugins, recovery, or costmaps, it is lighter.
 
 ## Components at a glance
 
@@ -144,6 +146,8 @@ All action names are **global names without a node-name prefix** (one nav2 stack
 | `compute_path_through_poses` | action | planner_server | `nav2_msgs/ComputePathThroughPoses` |
 | `follow_path` | action | controller_server | `nav2_msgs/FollowPath` |
 | `spin` · `backup` · `wait` | action | behavior_server | `nav2_msgs/Spin` · `BackUp` · `Wait` |
+| `is_path_valid` | service (in-process) | planner_server | `nav2_msgs/IsPathValid` |
+| `planner_server/list_plugins` · `controller_server/list_plugins` | service | the node of that name | `std_msgs/String` → JSON in `std_msgs/String` |
 | `plan` | topic (latch) | planner_server, bt_navigator | `nav_msgs/Path` |
 | `local_plan` | topic | controller_server | `nav_msgs/Path` |
 | `<costmap_name>/costmap` | topic (latch) | CostmapNode | `nav_msgs/OccupancyGrid` |
@@ -196,6 +200,9 @@ auto bt = std::make_unique<srf_nav::BtNavigatorNode>(context);
 Sending a goal:
 
 ```cpp
+#include "srf_engine/action.hpp"
+#include "srf_nav/msgs.hpp"
+
 srf_engine::ActionClient<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback,
                   srf_nav::NavigateToPoseResult>
     client(context, srf_nav::NAVIGATE_TO_POSE_ACTION);
@@ -221,6 +228,10 @@ flowchart LR
 To use your own plugin, `add` it to the registry and pass the registry as the last argument of the server constructor.
 
 ```cpp
+#include "srf_nav/controllers/controller_plugins.hpp"
+#include "srf_nav/nodes/controller_server_node.hpp"
+
+// MyController: see controllers.md, "Writing your own"
 srf_nav::ControllerRegistry registry = srf_nav::builtin_controllers();
 registry.add("my_pkg::MyController", [] { return std::make_unique<MyController>(); });
 srf_nav::ControllerServerNode controller(context, *local, "controller_server",
@@ -243,11 +254,12 @@ srf_nav::ControllerServerNode controller(context, *local, "controller_server",
 ## Caveats and limitations
 
 - Because all action names are global, **only one nav2 stack fits in a `Context`**.
-- `navigate_through_poses` does no recovery or replanning ([bt_navigator.md](bt_navigator.md)).
-- Failures usually still have action status `Succeeded`; **tell success from failure by `result.error_code`** (only cancellation gives `Canceled`). See the "results" table in each doc below.
+- `navigate_through_poses` does no recovery, and replans only with `replan_through_poses=true` ([bt_navigator.md](bt_navigator.md)).
+- Failures usually still have action status `Succeeded`; **tell success from failure by `result.error_code`** (only cancellation gives `Canceled`). See the result tables in each doc.
 
 ## Related docs
 
+- [Architecture](../architecture.md) (parts, threads, failure and cancel) · [Messages](../messages.md) (every field and error code)
 - [Node list](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/README.md) — twist_mux, velocity_smoother, collision_monitor, navigator, map_marker, etc.
 - [control](https://github.com/dooboostore-robotics/srf-control/blob/main/docs/control.md) — `diff_drive_controller` (cmd_vel → wheels)
 - [moveit](https://github.com/dooboostore-robotics/srf-manipulation/blob/main/docs/moveit/README.md) — arm planning (same plugin structure as nav2)

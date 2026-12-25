@@ -17,12 +17,15 @@ Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Getting the code
 
-This repository needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine) (`srf_engine::srf_engine`).
-CMake looks for it next to this checkout (`../srf-engine`); pass `-DSRF_ENGINE_DIR=/path/to/srf-engine`
-to use another location.
+This repository needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine) (`srf_engine::srf_engine`),
+[srf-tf](https://github.com/dooboostore-robotics/srf-tf) and [srf-map](https://github.com/dooboostore-robotics/srf-map).
+CMake looks for them next to this checkout (`../srf-engine`, …); pass `-DSRF_ENGINE_DIR=/path/to/srf-engine`
+(`-DSRF_TF_DIR`, `-DSRF_MAP_DIR`) to use another location. Without a checkout they are fetched from GitHub.
 
 ```bash
 git clone https://github.com/dooboostore-robotics/srf-engine.git
+git clone https://github.com/dooboostore-robotics/srf-tf.git
+git clone https://github.com/dooboostore-robotics/srf-map.git
 git clone https://github.com/dooboostore-robotics/srf-nav.git
 cd srf-nav
 ```
@@ -37,8 +40,9 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-The tests are `srf_nav_tests`: the nav2 stack end to end, the planner and controller plugins, the costmap filters and
-a concurrency stress test (`SRF_STRESS=1`). They need no robot.
+The tests are `srf_nav_tests`: the nav2 stack end to end, the planner and controller plugins, the costmap filters,
+the wire codecs, exploration, parameters, 3D driving, the viewers' map image and text rules, and a concurrency stress
+test (`SRF_STRESS=1`). They need no robot.
 
 Tests use srf-engine's small test framework (`tests/test_framework.hpp` in srf-engine): write a test with
 `SRF_TEST(name) { ... }` and check with `CHECK(...)`, `CHECK_EQ(...)`, `CHECK_NEAR(...)` and friends. Tests are

@@ -55,6 +55,7 @@ class BtNavigatorNode final : public srf_engine::Node {
                                                                  const srf_engine::msgs::PoseStamped& goal);
   [[nodiscard]] srf_nav::ComputePathToPoseResult plan_goal(const srf_engine::msgs::PoseStamped& goal);
   [[nodiscard]] std::optional<srf_engine::msgs::Path> plan_through(const std::vector<srf_engine::msgs::PoseStamped>& goals);
+  [[nodiscard]] bool path_valid(const srf_engine::msgs::Path& path, const std::vector<srf_engine::msgs::PoseStamped>& goals);  // nav2 BT 의 IsPathValid (planner_server 의 서비스)
   [[nodiscard]] srf_nav::NavigateToPoseResult execute(NavigateHandle& handle);
   [[nodiscard]] srf_nav::NavigateThroughPosesResult execute_through(ThroughHandle& handle);
   void recover();
@@ -73,6 +74,7 @@ class BtNavigatorNode final : public srf_engine::Node {
   [[nodiscard]] bool replaced();  // 이 목표 뒤에 새 목표가 와 있다
 
   srf_engine::Parameter<double> replanning_period_;
+  srf_engine::Parameter<bool> replan_through_poses_;  // navigate_through_poses 도 경로가 막히면 다시 계획한다
   srf_engine::Parameter<std::int64_t> number_of_recoveries_;
   srf_engine::Parameter<bool> recovery_backup_;
   srf_engine::Parameter<std::string> global_frame_;

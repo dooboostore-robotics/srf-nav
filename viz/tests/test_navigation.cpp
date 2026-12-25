@@ -71,6 +71,7 @@ bool until(srf_viz::tui::TuiDriver& drive, Pred pred) {
 SRF_TEST(navigation_cancel_stops_every_target_robot) {
   const auto options = [](const std::string& name, const std::vector<std::uint16_t>& servers = {}) {
     srf_engine::Context::Options o;
+    o.network.security = false;
     o.network.name = name;
     o.network.host = "127.0.0.1";
     o.network.port = 0;

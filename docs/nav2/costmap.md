@@ -1,3 +1,5 @@
+English · [한국어](costmap_KO.md)
+
 # costmap — CostmapNode, layers, and filters
 
 > **Summary**: Layers the map (`map`), laser (`scan`), point clouds (`voxel_layer`), and map marker zones (`map_markers`) in turn to build a grid with a **0~255 cost per cell**, and publishes it on `<name>/costmap`. planner_server and controller_server read this node's `costmap()` directly.
@@ -84,7 +86,7 @@ Point cloud obstacles, for robots with altitude (drones) or 3D sensors. Add `vox
 
 ### footprint clearing
 
-`obstacle_layer.footprint_clearing_enabled` · `voxel_layer.footprint_clearing_enabled` (default `true`, as in Nav2): cells under the robot footprint (outline and inside; without a `footprint`, a circle of `robot_radius`) are not obstacles of that sensor layer — a camera that sees the robot's own arm does not block the robot. Map walls (`static_layer`) and keepout zones under the robot stay. Only the 2D grid is cleared, not the height layers. An arm that reaches past the footprint still marks obstacles.
+`obstacle_layer.footprint_clearing_enabled` · `voxel_layer.footprint_clearing_enabled` (default `true`, as in Nav2): cells under the robot footprint (outline and inside; without a `footprint`, a circle of `robot_radius`) are not obstacles of that sensor layer — a camera that sees the robot's own arm does not block the robot. Map walls (`static_layer`) and keepout zones under the robot stay. Such a cell is also dropped from the obstacle memory. Only the 2D grid is cleared, not the height layers. An arm that reaches past the footprint still marks obstacles.
 
 ### denoise_layer
 
@@ -131,7 +133,7 @@ Every `update_frequency` period it checks the robot pose (`global_frame → robo
 | Out | `<node_name>/costmap_voxels` | `sensor_msgs/PointCloud2` | `QOS_LATCHED` | every rebuild with height layers |
 | Out | `speed_limit` (`speed_limit_topic`) | `nav2_msgs/SpeedLimit` | `QOS_LATCHED` | `speed_filter`, when the value changes |
 
-Parameter `enable_costmap` (and `enable_costmap_voxels`, `enable_speed_limit`): `false` publishes one empty grid and stops publishing `costmap` (the costmap is still computed and used); `true` publishes again.
+Parameter `enable_costmap` (and `enable_costmap_voxels`): `false` publishes one empty grid (cloud) and stops publishing (the costmap is still computed and used); `true` publishes again. `enable_speed_limit=false` only stops publishing: the last speed limit stays in force.
 
 ### Parameters
 
@@ -185,6 +187,9 @@ Declared only with the layer in `plugins` (repaint at once when changed):
 |---|---|
 | `costmap()` | `std::shared_ptr<const Costmap>` — the last completed grid (`nullptr` if none). It is replaced wholesale, so a pointer you hold is safe to read |
 | `get_robot_pose()` | `std::optional<Pose2D>` — robot x, y, yaw in `global_frame` |
+| `get_robot_z()` | `std::optional<double>` — robot height in `global_frame` |
+| `get_robot_footprint()` | `std::vector<Point>` — the `footprint` polygon, empty without one |
+| `get_inscribed_radius()` · `get_circumscribed_radius()` | Distance to the nearest edge · farthest corner of the `footprint` (m); both are `robot_radius` without one |
 | `global_frame()` · `robot_base_frame()` · `buffer()` | Frame names and TF buffer |
 
 ## Example

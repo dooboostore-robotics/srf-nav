@@ -196,7 +196,8 @@ srf_engine::msgs::String FrontierExplorerNode::execute(Handle& handle) {
       while (true) {
         const auto outcome = nav->result(replan_period_.value());
         if (outcome.status != srf_engine::GoalStatus::Accepted) {
-          reached = outcome.status == srf_engine::GoalStatus::Succeeded;
+          const auto* nav_result = std::any_cast<srf_nav::NavigateToPoseResult>(&outcome.result);  // 못 간 것도 Succeeded + error_code 로 온다
+          reached = outcome.status == srf_engine::GoalStatus::Succeeded && nav_result && nav_result->error_code == srf_nav::NavigateToPoseResult::NONE;
           break;
         }
         if (handle.is_cancel_requested()) {

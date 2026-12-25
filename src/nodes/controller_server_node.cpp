@@ -231,6 +231,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
   std::vector<Pose2> cached_path = original;
   std::size_t progress = 0;  // 이 경로에서 지나온 곳 (그 앞은 버린다)
   std::int64_t tick = 0;
+  double refused_at = -1.0;  // failure_tolerance 로 서 있는 까닭을 1 s 에 한 번 남긴다
   for (;;) {
     std::uint64_t sequence = 0;
     {
@@ -369,6 +370,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       const double tolerance = failure_tolerance_.value();
       if (tolerance == 0.0 || error.code != srf_nav::FollowPathResult::NO_VALID_CONTROL) return fail(error.code, error.what());
       if (tolerance > 0.0 && now() - last_valid_cmd_time_ > tolerance) return fail(srf_nav::FollowPathResult::PATIENCE_EXCEEDED, error.what());
+      if (now() - refused_at >= 1.0) refused_at = now(), logger().warn("서서 다시 해 본다: %s", error.what());
       stop();
       continue;
     }

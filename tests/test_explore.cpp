@@ -81,6 +81,34 @@ static void run_explore_drives_to_frontiers_until_complete(std::vector<srf_engin
   CHECK(goals_x.front() < goals_x.back());  // 점점 오른쪽(모르는 쪽)으로
 }
 
+// bt_navigator 는 못 간 것도 Succeeded + error_code 로 답한다: 도착이 아니라 실패로 센다
+SRF_TEST(explore_counts_a_goal_with_an_error_code_as_failed) {
+  srf_engine::Context context;
+  srf_engine::Node world(context, "world");
+  srf_engine::msgs::TransformStamped t;
+  t.header = srf_engine::msgs::Header{0.0, "map"};
+  t.child_frame_id = "base_footprint";
+  t.transform.translation = {1.0, 5.0, 0.0};
+  t.transform.rotation.w = 1.0;
+  srf_engine::msgs::TFMessage tf;
+  tf.transforms.push_back(t);
+  world.publish("tf_static", tf, srf_engine::QOS_LATCHED);
+  world.publish("map", room(30), srf_engine::QOS_LATCHED);
+  srf_engine::ActionServer<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback, srf_nav::NavigateToPoseResult> nav(world, srf_nav::NAVIGATE_TO_POSE_ACTION, [](auto&) {
+    srf_nav::NavigateToPoseResult result;
+    result.error_code = srf_nav::ComputePathToPoseResult::NO_VALID_PATH;
+    return result;
+  });
+  srf_nav::FrontierExplorerNode explorer(context, "explore", {{"replan_period", 0.2}});
+  srf_engine::ActionClient<srf_engine::msgs::String, srf_engine::msgs::String, srf_engine::msgs::String> client(world, "explore");
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  const auto outcome = client.send_goal(srf_engine::msgs::String{R"({"max_seconds":20})"})->result(20.0);
+  const auto* data = std::any_cast<srf_engine::msgs::String>(&outcome.result);
+  const auto result = srf_engine::Json::parse(data ? data->data : "").value_or(srf_engine::Json());
+  CHECK(result["goals"].as_int() >= 1);
+  CHECK_EQ(result["goals"].as_int(), result["failed"].as_int());
+}
+
 SRF_TEST(explore_drives_to_frontiers_until_complete) { run_explore_drives_to_frontiers_until_complete(); }
 // 노드의 액션 이름을 바꿔도 서버 · 클라이언트가 같이 바뀌어 그대로 돈다 (Context::Options::remappings)
 SRF_TEST(explore_drives_to_frontiers_until_complete_remapped) {

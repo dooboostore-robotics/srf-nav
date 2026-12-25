@@ -89,7 +89,47 @@ srf_engine::msgs::TransformStamped transform(const std::string& parent, const st
   return message;
 }
 
+// 겹쳐 불리면 센다 (플러그인은 잠금 없이 자기 상태를 쓴다: Smac2D 의 expanded_ 등)
+struct OnePlanner final : srf_nav::NavPlannerPlugin {
+  static inline std::atomic<int> inside{0}, calls{0}, overlapped{0};
+  std::vector<std::pair<double, double>> create_plan(const srf_nav::Costmap&, const srf_nav::Pose2& start, const srf_nav::Pose2& goal) override {
+    if (inside.fetch_add(1) > 0) overlapped.fetch_add(1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    inside.fetch_sub(1), calls.fetch_add(1);
+    return {{start.x, start.y}, {goal.x, goal.y}};
+  }
+  [[nodiscard]] std::string type() const override { return "OnePlanner"; }
+};
+
 }  // namespace
+
+// compute_path_to_pose 와 compute_path_through_poses 는 서로 다른 스레드에서 돈다: 같은 플러그인에는 하나씩 들어간다 (nav2 planner_server 도 둘을 잠근다)
+SRF_TEST(nav2_planner_server_calls_a_plugin_one_at_a_time) {
+  srf_engine::Context context;
+  srf_engine::Node sim(context, "sim");
+  sim.publish("map", make_map(), srf_engine::QOS_LATCHED);
+  srf_tf::StaticTransformBroadcaster static_tf(sim);
+  static_tf.send_transform(transform("map", "base_footprint", 0.5, 1.2, 0.0));
+  srf_nav::CostmapNode global(context, "global_costmap", {{"plugins", std::vector<std::string>{"static_layer"}}, {"robot_radius", 0.1}});
+  srf_nav::PlannerRegistry registry = srf_nav::builtin_planners();
+  registry.add("OnePlanner", [] { return std::make_unique<OnePlanner>(); });
+  srf_nav::PlannerServerNode planner(context, global, "planner_server", {{"GridBased.plugin", std::string("OnePlanner")}}, registry);
+  CHECK(wait_until([&] { return global.costmap() != nullptr && global.get_robot_pose().has_value(); }));
+  srf_engine::ActionClient<srf_nav::ComputePathToPoseGoal, srf_nav::ComputePathToPoseFeedback, srf_nav::ComputePathToPoseResult> one(sim, srf_nav::COMPUTE_PATH_TO_POSE_ACTION);
+  srf_engine::ActionClient<srf_nav::ComputePathThroughPosesGoal, srf_nav::ComputePathThroughPosesFeedback, srf_nav::ComputePathThroughPosesResult> through(sim, srf_nav::COMPUTE_PATH_THROUGH_POSES_ACTION);
+  srf_nav::ComputePathToPoseGoal goal;
+  goal.goal.header.frame_id = "map";
+  goal.goal.pose.position = {0.8, 1.2, 0.0};
+  srf_nav::ComputePathThroughPosesGoal goals;
+  goals.goals = {goal.goal, goal.goal, goal.goal, goal.goal};
+  const auto a = through.send_goal(goals);
+  std::vector<decltype(one.send_goal(goal))> singles;
+  for (int i = 0; i < 4; ++i) singles.push_back(one.send_goal(goal));
+  CHECK(a->result(5.0).status == srf_engine::GoalStatus::Succeeded);
+  for (const auto& single : singles) CHECK(single->result(5.0).status == srf_engine::GoalStatus::Succeeded);
+  CHECK_EQ(8, OnePlanner::calls.load());
+  CHECK_EQ(0, OnePlanner::overlapped.load());
+}
 
 // TSan/동시성 스트레스 전용. 일반 테스트에서는 SRF_STRESS가 없으면 건너뛴다.
 //   SRF_STRESS=1 TSAN_OPTIONS=halt_on_error=0 ./srf_core_tests

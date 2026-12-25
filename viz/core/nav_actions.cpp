@@ -65,7 +65,7 @@ bool NavActions::cancel(const std::vector<srf_engine::net::AppFilter>& targets) 
       const bool single = to_pose_.cancel_all_goals(to);
       canceled = through_.cancel_all_goals(to) || single || canceled;
     } catch (const std::exception& error) {
-      failed += (failed.empty() ? "" : " · ") + to.name + " " + error.what();
+      failed += (failed.empty() ? "" : " · ") + srf_engine::net::to_string(to) + " " + error.what();
     }
   }
   if (!failed.empty()) throw std::runtime_error("취소를 보내지 못했습니다: " + failed);

@@ -1,3 +1,5 @@
+English · [한국어](planner_server_KO.md)
+
 # planner_server — global path planning
 
 > **Summary**: Handles the `compute_path_to_pose` action by building a path on the global costmap with a planner plugin (Navfn, Theta\*, Smac), and also publishes it on the `plan` topic (latched).
@@ -47,6 +49,15 @@ flowchart TD
 
 Error codes (`ComputePathToPoseResult`): `NONE`=0, `UNKNOWN`=200, `INVALID_PLANNER`=201, `TF_ERROR`=202, `START_OUTSIDE_MAP`=203, `GOAL_OUTSIDE_MAP`=204, `START_OCCUPIED`=205, `GOAL_OCCUPIED`=206, `TIMEOUT`=207, `NO_VALID_PATH`=208. The action status is `Succeeded` even on failure, so check `error_code`. When there is no map yet, `error_msg` is `"global_costmap에 지도가 아직 없다"` ("global_costmap has no map yet").
 
+### Services
+
+| Name | Type | Description |
+|---|---|---|
+| `is_path_valid` | `nav2_msgs/IsPathValid` | Request `path`, `waypoints` (ours) → response `is_valid`, `invalid_pose_indices`: is any point of the path ahead of the robot blocked (lethal or inscribed) on the global costmap now? In-process only |
+| `planner_server/list_plugins` | `std_msgs/String` → `std_msgs/String` | JSON `{"loaded": [{id, type, description}], "available": [{type, description}]}` |
+
+`is_path_valid` looks from the path point closest to the robot to the one before the last (the last is the goal as asked, which may be blocked). Inscribed cells within 0.3 m of the robot or of one of the request's `waypoints` do not count: planning lets a segment start there too (a robot or a waypoint next to a wall). Without a costmap, a robot pose or path points it answers `is_valid = true`.
+
 ### Topics
 
 | Direction | Name | Type | QoS | Description |
@@ -66,12 +77,14 @@ The costmap is not a topic; it is read directly from the `CostmapNode&` passed t
 | `plan_topic` | string | `"plan"` | | Path topic |
 | `plan_3d` | bool | `true` | | Search height layers in 3D when the costmap has them (changeable at runtime) |
 | `keep_altitude` | bool | `false` | | Treat goal z = 0 as "keep the start height" (changeable at runtime) |
+| `enable_plan` | bool | `true` | | Publish `plan`. The path in the action result does not depend on it |
 
 ## Example
 
 ```cpp
 #include "srf_nav/nodes/planner_server_node.hpp"
 
+// global_costmap: the std::unique_ptr<srf_nav::CostmapNode> made before (see the nav2 overview)
 auto planner = std::make_unique<srf_nav::PlannerServerNode>(
     context, *global_costmap, "planner_server",
     std::map<std::string, srf_engine::ParamValue>{
@@ -94,17 +107,18 @@ auto result = planner->compute_path(goal);
 
 ## Compared with ROS 2 Nav2
 
-- **Same**: actions and error codes, the `planner_plugins` + `<id>.plugin` structure, plugin name strings.
+- **Same**: actions, the error codes of `compute_path_to_pose`, the `planner_plugins` + `<id>.plugin` structure, plugin name strings.
 - **Different**:
   - It does not own a costmap; it takes a reference to a `CostmapNode` created outside.
   - With an empty `planner_id`, it uses the **first plugin by id name (alphabetical)** (not the order listed in `planner_plugins`).
   - The server handles the path ending (last point = goal, last two points' yaw = goal yaw).
+  - `compute_path_through_poses` uses the same codes 200–208 (Nav2: 300–309, with `NO_VIAPOINTS_GIVEN`); an empty `goals` gives `NO_VALID_PATH`.
   - Paths carry z; true 3D search needs `voxel_layer` height layers ([planners.md](planners.md#3d-planning)).
 
 ## Caveats and limitations
 
 - If the goal cell is blocked, the plugin moves the goal to a nearby free cell within `tolerance` and searches, but the server **puts the last point back at the original goal coordinates**. So the end of the path can land inside an obstacle.
-- Planning runs synchronously on the action server thread, one request at a time. Using a slow planner (Smac Hybrid, etc.) on a large map delays bt_navigator's replanning by the same amount.
+- Planning runs synchronously on the action's own thread, one request at a time: the two actions have their own threads, but only one of them is inside a planner plugin at a time. Using a slow planner (Smac Hybrid, etc.) on a large map delays bt_navigator's replanning by the same amount.
 - With `keep_altitude=true` a goal cannot ask for z = 0 (landing). In `compute_path_through_poses`, each later segment starts at the previous goal pose, so 2D waypoints (z = 0) are planned at height 0 after the first one.
 - Until a map (`map`) is received, every request fails with `UNKNOWN`.
 

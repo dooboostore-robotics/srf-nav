@@ -90,6 +90,17 @@ struct ComputePathThroughPosesResult {
   std::string error_msg;
 };
 
+// nav2_msgs/srv/IsPathValid: 로봇에서 가까운 자리부터 경로 끝까지 지금 global costmap 에서 갈 수 있나.
+// shortcut: 같은 프로세스 안에서만 부른다 (codec 없음), 다른 프로세스가 물을 일이 생기면 codecs.cpp 에 더한다
+struct IsPathValidRequest {
+  srf_engine::msgs::Path path;
+  std::vector<srf_engine::msgs::PoseStamped> waypoints;  // 우리 것 (nav2 에 없다): 가운데 목표들. 벽 옆이어도 계획이 받아 준 자리라, 그 0.3 m 안의 팽창 띠는 막힌 것이 아니다
+};
+struct IsPathValidResponse {
+  bool is_valid = true;
+  std::vector<std::int32_t> invalid_pose_indices;
+};
+
 // nav2_msgs/action/NavigateThroughPoses: 웨이포인트를 순서대로 주행.
 struct NavigateThroughPosesGoal {
   std::vector<srf_engine::msgs::PoseStamped> poses;
@@ -189,6 +200,7 @@ struct WaitResult {
 
 inline constexpr const char* COMPUTE_PATH_TO_POSE_ACTION = "compute_path_to_pose";
 inline constexpr const char* COMPUTE_PATH_THROUGH_POSES_ACTION = "compute_path_through_poses";
+inline constexpr const char* IS_PATH_VALID_SERVICE = "is_path_valid";
 inline constexpr const char* FOLLOW_PATH_ACTION = "follow_path";
 inline constexpr const char* NAVIGATE_TO_POSE_ACTION = "navigate_to_pose";
 inline constexpr const char* NAVIGATE_THROUGH_POSES_ACTION = "navigate_through_poses";

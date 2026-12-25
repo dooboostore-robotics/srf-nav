@@ -128,7 +128,7 @@ struct NavigationPlugin::Actions {
         const bool single = nav_client.cancel_all_goals(to);
         canceled = through_client.cancel_all_goals(to) || single || canceled;
       } catch (const std::exception& exception) {
-        error += (error.empty() ? "" : " · ") + to.name + " " + exception.what();
+        error += (error.empty() ? "" : " · ") + srf_engine::net::to_string(to) + " " + exception.what();
       }
     }
     return canceled;

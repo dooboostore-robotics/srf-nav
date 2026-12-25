@@ -1,3 +1,5 @@
+English · [한국어](velocity_smoother_KO.md)
+
 # velocity_smoother — smooth velocity commands within acceleration limits
 
 > **Summary**: Clamps incoming velocity commands (`cmd_vel_mux`) to the maximum speed and publishes, at a fixed rate on `cmd_vel_smoothed`, a value that follows the command step by step without exceeding the maximum acceleration. When input stops, it ramps down to zero. A minimal version of nav2's `velocity_smoother`.
@@ -42,7 +44,7 @@ xychart-beta
 | Direction | Name | Type | QoS | Description |
 |---|---|---|---|---|
 | In | value of `cmd_vel_in_topic` (default `cmd_vel_mux`) | `geometry_msgs/Twist` | `QOS_COMMAND` | Raw command |
-| Out | value of `cmd_vel_out_topic` (default `cmd_vel_smoothed`) | `geometry_msgs/Twist` | `QOS_COMMAND` | Smoothed command (`linear.x/y/z` and `angular.z`) |
+| Out | value of `cmd_vel_out_topic` (default `cmd_vel_smoothed`) | `geometry_msgs/Twist` | `QOS_CMD_VEL` (dropped once older than 0.3 s) | Smoothed command (`linear.x/y/z` and `angular.z`) |
 
 ### Parameters
 
@@ -58,8 +60,9 @@ xychart-beta
 | `max_linear_speed_y` · `max_linear_speed_z` | double | `max_linear_speed` at startup | > 0 | Sideways / vertical speed limit |
 | `frequency` | double | `50.0` | > 0 | Output rate (Hz; a change rebuilds the timer) |
 | `input_timeout` | double | `0.5` | > 0 | Target becomes 0 after this long without input (s) |
+| `enable_cmd_vel` | bool | `true` | | Publish the output topic; off = the nodes behind it get no command |
 
-The default velocity limits (0.26 m/s, 1.82 rad/s) match the TurtleBot3 Burger.
+The default velocity limits (0.26 m/s, 1.82 rad/s) match the TurtleBot3 Waffle Pi (the Burger's are 0.22 m/s and 2.84 rad/s).
 
 ## Example
 

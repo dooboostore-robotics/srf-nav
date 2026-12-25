@@ -9,15 +9,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Regulated Pure Pursuit turned to the goal yaw as soon as the end of the path was near, even on the way out of a path that comes back past its end. controller_server (rightly) did not count that as reached, so the robot stood there. Now it turns only when the carrot is the end of the path and closer than `goal_dist_tol`, and only with `use_rotate_to_heading` (as in Nav2). With `use_rotate_to_heading` on (the default), only paths that start or pass within `goal_dist_tol` of their own end and then go farther than the lookahead distance drive differently; other arrivals are as before.
+- planner_server: `compute_path_to_pose` and `compute_path_through_poses` run on their own threads and could be inside the same planner plugin at once. Now one at a time, as in Nav2.
+- frontier_explorer counted a goal that bt_navigator could not reach (`Succeeded` with an `error_code`) as reached. It is in `failed` now.
 - Destroying a node inside a running Context while one of its callbacks was running could touch members already freed: `collision_monitor`, `planner_server`, `bt_navigator` now wait for their callbacks first.
 - Theta\* could put path points in blocked cells: a straight segment was checked at sample points or Bresenham cells, not at every cell it touches. Along an exact cell corner the outcome also depended on rounding (arm64). `line_clear` now checks every touched cell with integers; paths can be slightly longer around corners.
 
 ### Added
 
+- bt_navigator: `replan_through_poses` (default `false`): `navigate_through_poses` asks planner_server every `replanning_period` whether its path is still free and plans the remaining waypoints again when it is not; without a way through it stops and fails.
+- planner_server: service `is_path_valid` (Nav2 IsPathValid, in-process only).
+- controller_server: while `failure_tolerance` makes it stand and try again, it logs why once a second.
 - collision_monitor: zones whose shape depends on the velocity (Nav2 `type: velocity_polygon`, `velocity_polygons`, `holonomic`), for example to see the rear corners when turning in place. Off unless a zone is given that type.
 - controller_server: `failure_tolerance` (Nav2, default `0.0`): while the plugin finds no valid control the robot stands and tries again for this long, then `PATIENCE_EXCEEDED`.
 - Costmap: `denoise_layer` (Nav2 DenoiseLayer: `minimal_group_size` 2, `group_connectivity_type` 8) and `<layer>.footprint_clearing_enabled` (default `true`) for `obstacle_layer` and `voxel_layer`: cells under the robot are no longer obstacles.
 - SLAM / Map panel (web, Qt, terminal): the SLAM setup the app really runs (nodes, plugins, features, inputs · outputs with Hz), also before SLAM starts (service `planned_nodes`), and how holes are filled when a map is saved.
+- planner_server · controller_server: service `<node>/list_plugins` (loaded and available plugins, as JSON).
+- SLAM / Map panel: "surface" fills the 2D map from what the camera saw; a map copy takes `splats.ply` too and is one call (`map/copy`), and a save says what is missing.
+- Costmap: `cloud_min_range` (default 0) drops cloud points right in front of the sensor, such as the robot's own gripper. controller_server remembers that the position was reached while it turns to the goal yaw.
+- Regulated Pure Pursuit: `allow_reversing` (Nav2, default `false`).
+- docs: [architecture](docs/architecture.md) and [messages](docs/messages.md) (fields and error codes, compared with Nav2).
 - Terminal viewer: the goal is a robot moving along a line with the metres left on the plan (`NavigationModel::trip`); the SLAM page shows keyframes and loop closures.
 
 ### Changed

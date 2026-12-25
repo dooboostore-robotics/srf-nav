@@ -42,6 +42,7 @@ BtNavigatorNode::BtNavigatorNode(srf_engine::Context& context, std::string name,
     : Node(context, std::move(name), std::move(parameters)),
       replanning_period_(declare_parameter<double>("replanning_period", 1.0,
                                                   [](double value) { return value > 0.0; })),
+      replan_through_poses_(declare_parameter<bool>("replan_through_poses", false)),
       number_of_recoveries_(declare_parameter<std::int64_t>(
           "number_of_recoveries", 3, [](std::int64_t value) { return value >= 0; })),
       recovery_backup_(declare_parameter<bool>("recovery_backup", true)),
@@ -188,6 +189,15 @@ srf_nav::ComputePathToPoseResult BtNavigatorNode::plan_goal(const srf_engine::ms
   }
 }
 
+bool BtNavigatorNode::path_valid(const srf_engine::msgs::Path& path, const std::vector<srf_engine::msgs::PoseStamped>& goals) {
+  try {
+    return call_service<srf_nav::IsPathValidRequest, srf_nav::IsPathValidResponse>(srf_nav::IS_PATH_VALID_SERVICE, srf_nav::IsPathValidRequest{path, {goals.begin(), goals.end() - 1}}).is_valid;
+  } catch (const std::exception& error) {
+    logger().warn("is_path_valid 를 못 물었다: %s", error.what());
+    return true;
+  }
+}
+
 std::optional<srf_engine::msgs::Path> BtNavigatorNode::plan_through(
     const std::vector<srf_engine::msgs::PoseStamped>& goals) {
   const auto start = robot_pose();
@@ -249,16 +259,17 @@ srf_nav::NavigateThroughPosesResult BtNavigatorNode::execute_through(ThroughHand
     result.error_msg = "취소";
     return result;
   }
-  const std::vector<srf_engine::msgs::PoseStamped> goals = handle.goal().poses;
+  std::vector<srf_engine::msgs::PoseStamped> goals = handle.goal().poses;  // 아직 지나지 않은 것만 남긴다 (다시 계획할 때)
   if (goals.empty()) {
     result.error_code = srf_nav::NavigateThroughPosesResult::UNKNOWN;
     result.error_msg = "poses가 비어 있다";
     return result;
   }
   const double began = now();
-  std::uint32_t waypoint = 0;
+  std::uint32_t waypoint = 0, passed = 0;  // passed: 다시 계획하며 뺀 목표 수 (feedback 의 번호는 처음 목록 그대로)
+  const std::size_t count = goals.size();
   publish_status("planning");
-  const auto combined = plan_through(goals);
+  auto combined = plan_through(goals);
   if (!combined || cancel_requested_.load()) {
     publish_status("plan failed");
     result.error_code = srf_nav::NavigateThroughPosesResult::UNKNOWN;
@@ -280,6 +291,7 @@ srf_nav::NavigateThroughPosesResult BtNavigatorNode::execute_through(ThroughHand
   set_follow(follow);
   stop_previous.armed = false;
   publish_status("following");
+  double checked_at = now();
   for (;;) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
     if (cancel_requested_.load() || handle.is_cancel_requested()) {
@@ -310,7 +322,7 @@ srf_nav::NavigateThroughPosesResult BtNavigatorNode::execute_through(ThroughHand
       publish_empty_plan();
       if (code == srf_nav::FollowPathResult::NONE && message != kReplaced) {
         publish_status("reached");
-        logger().info("navigate_through_poses: %zu goals reached", goals.size());
+        logger().info("navigate_through_poses: %zu goals reached", count);
         return result;
       }
       publish_status("failed");
@@ -319,6 +331,38 @@ srf_nav::NavigateThroughPosesResult BtNavigatorNode::execute_through(ThroughHand
       logger().warn("navigate_through_poses 실패 (%d): %s", code, message.c_str());
       return result;
     }
+    // nav2 navigate_through_poses 의 BT 처럼: 경로가 아직 되면 (IsPathValid) 그대로 두고, 막혔으면 지난 목표를 빼고 (RemovePassedGoals) 다시 계획한다.
+    //   길이 없으면 세우고 실패로 끝낸다 — 막힌 옛 경로를 계속 밀고 가지 않는다
+    if (replan_through_poses_.value() && now() - checked_at >= replanning_period_.value()) {
+      checked_at = now();
+      if (!path_valid(*combined, goals)) {
+        logger().info("navigate_through_poses: 경로가 막혔다 — 다시 계획한다 (남은 목표 %zu)", goals.size() - waypoint);
+        goals.erase(goals.begin(), goals.begin() + waypoint);
+        passed += waypoint;
+        waypoint = 0;
+        auto replanned = plan_through(goals);
+        if (!replanned || !path_valid(*replanned, goals)) {  // 새 경로도 막혔다 = 목표 자리가 막혔다 — 매 주기 다시 계획하며 제자리에 서 있지 않는다
+          if (cancel_requested_.load() || handle.is_cancel_requested()) continue;
+          follow->cancel();
+          set_follow(nullptr);
+          publish_empty_plan();
+          publish_status("plan failed");
+          result.error_code = srf_nav::NavigateThroughPosesResult::UNKNOWN;
+          result.error_msg = "경로 계획 실패";
+          return result;
+        }
+        combined = std::move(replanned);
+        publish("plan", *combined, srf_engine::QOS_LATCHED);
+        try {
+          srf_nav::FollowPathGoal request;
+          request.path = *combined;
+          follow = controller_->send_goal(request);
+          set_follow(follow);
+        } catch (const std::exception& error) {
+          logger().warn("재계획 경로를 보내지 못했다: %s", error.what());
+        }
+      }
+    }
     if (const auto pose = robot_pose()) {
       while (waypoint + 1 < goals.size() &&
              std::hypot(goals[waypoint].pose.position.x - pose->pose.position.x,
@@ -326,7 +370,7 @@ srf_nav::NavigateThroughPosesResult BtNavigatorNode::execute_through(ThroughHand
         ++waypoint;
       }
       handle.publish_feedback(
-          through_feedback(goals.back(), began, 0, waypoint, *pose, pose));
+          through_feedback(goals.back(), began, 0, passed + waypoint, *pose, pose));
     }
   }
 }

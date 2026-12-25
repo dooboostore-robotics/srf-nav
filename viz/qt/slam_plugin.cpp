@@ -288,6 +288,7 @@ void SlamPlugin::initialize(VizHost& host) {
   status_label_->setMinimumHeight(30);
   grid->addWidget(status_label_, 4, 0, 1, 4);
   loaded_label_ = new QLabel("loaded map: -", panel);
+  loaded_label_->setWordWrap(true);
   grid->addWidget(loaded_label_, 5, 0, 1, 4);
   map_label_ = new QLabel("map: -", panel);
   map_label_->setWordWrap(true);
@@ -312,6 +313,7 @@ void SlamPlugin::initialize(VizHost& host) {
   auto* fills = new QVBoxLayout(fill_);
   fills->setContentsMargins(0, 6, 0, 0);
   fill_title_ = new QLabel(fill_);
+  fill_title_->setWordWrap(true);
   fill_3d_ = new FillBox("3D 면", kFill3dHelp, [this](std::string value) { set_fill("fill_holes_3d", value); }, fill_);
   auto* flat = new QWidget(fill_);
   auto* flat_row = new QHBoxLayout(flat);

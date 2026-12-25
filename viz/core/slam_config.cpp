@@ -279,7 +279,7 @@ std::string set_text_parameter(srf_engine::Context& context, const std::vector<s
     } catch (const std::exception& error) {
       why = error.what();
     }
-    if (!why.empty()) failures += (failures.empty() ? "" : " · ") + (app.name.empty() ? "" : app.name + ": ") + why;
+    if (!why.empty()) failures += (failures.empty() ? "" : " · ") + (app.any() ? "" : srf_engine::net::to_string(app) + ": ") + why;
   }
   return failures;
 }

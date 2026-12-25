@@ -107,6 +107,7 @@ SRF_TEST(nav_codecs_wire_format_is_unchanged) {
 SRF_TEST(nav_codecs_actions_roundtrip_between_peers) {
   srf_nav::register_codecs();
   srf_engine::Context::Options server_options;
+  server_options.network.security = false;
   server_options.network.name = "nav2_action_server";
   server_options.network.host = "127.0.0.1";
   server_options.network.port = 0;
@@ -139,6 +140,7 @@ SRF_TEST(nav_codecs_actions_roundtrip_between_peers) {
       });
 
   srf_engine::Context::Options client_options;
+  client_options.network.security = false;
   client_options.network.name = "nav2_action_client";
   client_options.network.rpc_timeout_sec = 1.0;
   client_options.network.servers = {"127.0.0.1:" + std::to_string(server.peer_network()->port())};

@@ -1,3 +1,5 @@
+English · [한국어](frontier_explorer_KO.md)
+
 # frontier_explorer — roam into unknown areas on its own to fill in the map
 
 > **Summary**: Finds **frontiers** (the boundary between known free cells and unknown cells) in the `map` built by SLAM, sends `navigate_to_pose` to the best one, and repeats until no frontiers remain (or time runs out). Started and canceled with the `explore` action. Modeled on ROS's `explore_lite` (m-explore).
@@ -72,7 +74,7 @@ flowchart TD
 - Every `replan_period` seconds it checks the result, and while still driving it re-finds frontiers **on the current map**.
   - If no frontier remains within `blacklist_radius` of the goal, it was already seen on the way → cancels navigation and counts it as arrived.
   - If more than `goal_timeout` seconds have been spent on this goal → cancels and counts it as a failure.
-- Finished goals, successful or not, go on the **blacklist**. From then on, frontiers within `blacklist_radius` of a blacklisted point are not chosen (so it doesn't keep picking places the sensor can't see). Failures are also counted in `failed`.
+- Finished goals, successful or not, go on the **blacklist**. From then on, frontiers within `blacklist_radius` of a blacklisted point are not chosen (so it doesn't keep picking places the sensor can't see). Failures are also counted in `failed`: the `goal_timeout`, an exception, or a `navigate_to_pose` goal that did not end `Succeeded` with `error_code` 0 (bt_navigator reports a planning or following failure as `Succeeded` with an `error_code`).
 - If an exception occurs, such as no `navigate_to_pose` server, it counts as a failure and it moves on after a 0.5 s pause.
 
 ### 3. When the map or TF is briefly missing (`missing_since`)
@@ -83,7 +85,7 @@ If no map has been received yet or the `map → base_footprint` TF can't be read
 
 - No frontiers left → `complete` (ok=true)
 - `max_seconds` exceeded → `time` (ok=true)
-- Canceled → `cancelled` (ok=false, action status `Canceled`)
+- Canceled → `cancelled` (ok=false, action status `Canceled`). While driving, a cancel is noticed at the next check (up to `replan_period` seconds)
 - Case 3 above → `no_map` / `no_tf` (ok=false)
 
 ## Interface
@@ -111,7 +113,7 @@ If no map has been received yet or the `map → base_footprint` TF can't be read
 
 | Name | Type |
 |---|---|
-| `navigate_to_pose` | `srf_nav::NavigateToPoseGoal` / `Feedback` / `Result` ([nav2](https://github.com/dooboostore-robotics/srf-nav/blob/main/docs/nav2/README.md)) |
+| `navigate_to_pose` | `srf_nav::NavigateToPoseGoal` / `Feedback` / `Result` ([nav2](nav2/README.md)) |
 
 ### Parameters
 
@@ -128,6 +130,7 @@ If no map has been received yet or the `map → base_footprint` TF can't be read
 
 ```cpp
 #include "srf_engine/action.hpp"
+#include "srf_engine/util/json.hpp"
 #include "srf_nav/nodes/frontier_explorer_node.hpp"
 
 nodes.push_back(std::make_unique<srf_nav::FrontierExplorerNode>(context));   // action name "explore"
@@ -162,7 +165,7 @@ auto result = srf_engine::Json::parse(text ? text->data : "").value_or(srf_engin
 
 - [cartographer](https://github.com/dooboostore-robotics/srf-cartographer#readme) — `mapping` mode
 - [map_catalog](https://github.com/dooboostore-robotics/srf-map/blob/main/docs/map_catalog.md) — save the map after exploring
-- [nav2](https://github.com/dooboostore-robotics/srf-nav/blob/main/docs/nav2/README.md) — `navigate_to_pose`
+- [nav2](nav2/README.md) — `navigate_to_pose`
 - [Engine guide: actions](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/README.md#actions)
 
 ## Source locations
