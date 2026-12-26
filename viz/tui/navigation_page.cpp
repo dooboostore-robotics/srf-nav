@@ -44,22 +44,22 @@ tui::Line goal_line(NavigationModel& model, const core::Frames& frames) {
   return line;
 }
 
-NavigationPage::NavigationPage(tui::App& app, NavigationModel& model) : Menu(srf_viz::tr("srf-nav.common.navigation")), app_(app), model_(model) {
-  add<tui::ActionItem>("i", srf_viz::tr("srf-nav.navigation.set_the_position_initialpose"), [this] { pick_initial_pose(); });
-  add<tui::ActionItem>("g", srf_viz::tr("srf-nav.navigation.set_a_goal_and_go"), [this] { pick_goal(false); });
-  add<tui::ActionItem>("v", srf_viz::tr("srf-nav.navigation.set_a_goal_show_the"), [this] { pick_goal(true); });
-  add<tui::ActionItem>("w", srf_viz::tr("srf-nav.navigation.edit_the_waypoints"), [this] { edit_waypoints(); });
-  add<tui::ActionItem>("G", srf_viz::tr("srf-nav.navigation.go_through_the_waypoints"), [this] {
+NavigationPage::NavigationPage(tui::App& app, NavigationModel& model) : Menu(srf_viz::i18n::tr_later("srf-nav.common.navigation")), app_(app), model_(model) {
+  add<tui::ActionItem>("i", srf_viz::i18n::tr_later("srf-nav.navigation.set_the_position_initialpose"), [this] { pick_initial_pose(); });
+  add<tui::ActionItem>("g", srf_viz::i18n::tr_later("srf-nav.navigation.set_a_goal_and_go"), [this] { pick_goal(false); });
+  add<tui::ActionItem>("v", srf_viz::i18n::tr_later("srf-nav.navigation.set_a_goal_show_the"), [this] { pick_goal(true); });
+  add<tui::ActionItem>("w", srf_viz::i18n::tr_later("srf-nav.navigation.edit_the_waypoints"), [this] { edit_waypoints(); });
+  add<tui::ActionItem>("G", srf_viz::i18n::tr_later("srf-nav.navigation.go_through_the_waypoints"), [this] {
     sync_waypoints();
     app_.ui().run(srf_viz::tr("srf-nav.navigation.through_the_waypoints"), model_.go_waypoints(), lifetime_.guard(), [this](const core::Unit&) {
       app_.ui().toast(srf_viz::i18n::text("srf-nav.navigation.started_with_waypoints_2", model_.waypoints().size()));
     });
   });
-  add<tui::ActionItem>("V", srf_viz::tr("srf-nav.navigation.path_of_the_waypoints_only"), [this] {
+  add<tui::ActionItem>("V", srf_viz::i18n::tr_later("srf-nav.navigation.path_of_the_waypoints_only"), [this] {
     sync_waypoints();
     app_.ui().run(srf_viz::tr("srf-nav.navigation.path_of_the_waypoints"), model_.preview_waypoints(), lifetime_.guard(), [this](const core::Unit&) { app_.ui().toast(srf_viz::tr("srf-nav.navigation.the_path_is_drawn")); });
   });
-  add<tui::ActionItem>("x", srf_viz::tr("srf-nav.navigation.stop_cancel_what_was_sent"), [this] {
+  add<tui::ActionItem>("x", srf_viz::i18n::tr_later("srf-nav.navigation.stop_cancel_what_was_sent"), [this] {
     app_.ui().run(srf_viz::tr("srf-nav.navigation.stop"), model_.cancel(), lifetime_.guard(), [this](const core::Unit&) { app_.ui().toast(srf_viz::tr("srf-nav.navigation.stopped")); });
   });
 }
@@ -84,7 +84,7 @@ tui::Lines NavigationPage::center_lines() {
 }
 
 void NavigationPage::pick_initial_pose() {
-  app_.map().set_tool(std::make_unique<core::PoseTool>(srf_viz::tr("srf-nav.navigation.initial_position"), core::palette::kStart, [this](core::Pose2 p) {
+  app_.map().set_tool(std::make_unique<core::PoseTool>(srf_viz::i18n::tr_later("srf-nav.navigation.initial_position"), core::palette::kStart, [this](core::Pose2 p) {
     if (const auto refused = model_.set_initial_pose(p)) {
       app_.ui().toast(*refused, core::Tone::Warn);
     } else {
@@ -95,7 +95,7 @@ void NavigationPage::pick_initial_pose() {
 }
 
 void NavigationPage::pick_goal(bool preview) {
-  app_.map().set_tool(std::make_unique<core::PoseTool>(preview ? srf_viz::tr("srf-nav.navigation.goal_for_the_path") : srf_viz::tr("srf-nav.navigation.goal"), core::palette::kGoal, [this, preview](core::Pose2 p) {
+  app_.map().set_tool(std::make_unique<core::PoseTool>(preview ? srf_viz::i18n::tr_later("srf-nav.navigation.goal_for_the_path") : srf_viz::i18n::tr_later("srf-nav.navigation.goal"), core::palette::kGoal, [this, preview](core::Pose2 p) {
     if (!on_known_map(p.point())) {
       app_.ui().toast(srf_viz::i18n::text("srf-nav.navigation.outside_the_map_or_unknown", where(p).c_str()), core::Tone::Warn);
       return;

@@ -16,7 +16,7 @@ namespace tui = srf_viz::tui;
 
 SlamPage::SlamPage(tui::App& app, SlamModel& model, const core::DeviceStatus& loop)
     : Menu("SLAM"), app_(app), model_(model), loop_(loop), reader_(std::make_shared<SlamConfigReader>(app.bus().node().context())) {
-  add<tui::ToggleItem>("t", srf_viz::tr("srf-nav.slam.slam_makes_a_map"), [this] { return model_.mapping(); }, [this](bool on) {
+  add<tui::ToggleItem>("t", srf_viz::i18n::tr_later("srf-nav.slam.slam_makes_a_map"), [this] { return model_.mapping(); }, [this](bool on) {
     done(on ? srf_viz::tr("srf-nav.slam.start_slam") : srf_viz::tr("srf-nav.slam.stop_slam"), model_.set_mapping(on), on ? srf_viz::tr("srf-nav.slam.slam_is_on") : srf_viz::tr("srf-nav.slam.slam_is_off"));
   });
 }

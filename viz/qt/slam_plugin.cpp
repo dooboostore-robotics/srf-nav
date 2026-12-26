@@ -23,6 +23,7 @@
 #include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_window.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 namespace srf_nav::viz {
 
@@ -50,7 +51,7 @@ void SlamPlugin::initialize(VizHost& host) {
   grid->setVerticalSpacing(5);
 
   mode_label_ = new QLabel("SLAM: -", panel);
-  slam_button_ = new QPushButton(QObject::tr("srf-nav.slam.start_slam"), panel);
+  slam_button_ = srf_viz::qt::say(new QPushButton(panel), "srf-nav.slam.start_slam");
   grid->addWidget(mode_label_, 0, 0, 1, 2);
   grid->addWidget(slam_button_, 0, 2, 1, 2);
   connect(slam_button_, &QPushButton::clicked, this, [this] {
@@ -67,7 +68,7 @@ void SlamPlugin::initialize(VizHost& host) {
     });
   });
 
-  collision_button_ = new QPushButton(QObject::tr("srf-nav.slam.collision_monitor_on"), panel);
+  collision_button_ = srf_viz::qt::say(new QPushButton(panel), "srf-nav.slam.collision_monitor_on");
   grid->addWidget(collision_button_, 1, 0, 1, 4);
   connect(collision_button_, &QPushButton::clicked, this, [this] {
     if (host_ == nullptr) {
@@ -153,7 +154,7 @@ void SlamPlugin::update_collision_button() {
   if (collision_button_ == nullptr) {
     return;
   }
-  collision_button_->setText(collision_enabled_ ? QObject::tr("srf-nav.slam.collision_monitor_on") : QObject::tr("srf-nav.slam.collision_monitor_off"));
+  srf_viz::qt::say(collision_button_, collision_enabled_ ? srf_viz::i18n::tr_later("srf-nav.slam.collision_monitor_on") : srf_viz::i18n::tr_later("srf-nav.slam.collision_monitor_off"));
   collision_button_->setStyleSheet(collision_enabled_ ? "background:#1f6b43;" : "background:#7a2a2a;");
 }
 
@@ -189,7 +190,7 @@ void SlamPlugin::refresh() {
   if (config_label_->isVisible() && config_ticks_++ % 7 == 0) read_config();  // 약 2 초마다, 보일 때만
   const std::string mode = slam_status_text();
   mode_label_->setText(QString("SLAM: %1").arg(QString::fromStdString(mode)));
-  slam_button_->setText(mode == "mapping" ? QObject::tr("srf-nav.slam.stop_slam") : QObject::tr("srf-nav.slam.start_slam"));
+  srf_viz::qt::say(slam_button_, mode == "mapping" ? srf_viz::i18n::tr_later("srf-nav.slam.stop_slam") : srf_viz::i18n::tr_later("srf-nav.slam.start_slam"));
   if (const auto collision = host_->model().collision_status()) {
     const auto enabled = collision_enabled(collision->data);
     if (enabled && *enabled != collision_enabled_) {

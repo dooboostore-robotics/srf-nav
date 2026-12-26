@@ -34,6 +34,7 @@
 #include "srf_viz/qt/scene_view.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_window.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 namespace srf_nav::viz {
 
@@ -155,7 +156,7 @@ void NavigationPlugin::initialize(VizHost& host) {
   dock_ = new QDockWidget(srf_viz::i18n::english("srf-nav.common.navigation"), &host.window());
   dock_->setObjectName("navigationDock");
   dock_->setProperty("srfRoute", "targets");  // 패널 머리 줄: 취소 / 정지는 대상 모두
-  dock_->setProperty("srfRouteNote", QObject::tr("srf-nav.navigation.goals_initialpose_waypoints_only_to"));
+  dock_->setProperty("srfRouteNote", srf_viz::i18n::tr_later("srf-nav.navigation.goals_initialpose_waypoints_only_to"));
   dock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
   dock_->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable |
                      QDockWidget::DockWidgetClosable);
@@ -165,21 +166,21 @@ void NavigationPlugin::initialize(VizHost& host) {
   grid->setHorizontalSpacing(6);
   grid->setVerticalSpacing(5);
 
-  const auto section = [&](int row, const QString& text) {
-    auto* label = new QLabel(text, panel);
+  const auto section = [&](int row, const char* text) {
+    auto* label = srf_viz::qt::say(new QLabel(panel), text);
     label->setStyleSheet("color:#8f9bb0;");
     grid->addWidget(label, row, 0, 1, 4);
   };
 
   // ---- 위치 ----
-  section(0, QObject::tr("srf-nav.navigation.position_localization"));
-  pose_button_ = new QPushButton(QObject::tr("srf-nav.navigation.initialpose_estimate"), panel);
-  auto* cancel = new QPushButton(QObject::tr("srf-nav.navigation.cancel_stop"), panel);
+  section(0, srf_viz::i18n::tr_later("srf-nav.navigation.position_localization"));
+  pose_button_ = srf_viz::qt::say(new QPushButton(panel), "srf-nav.navigation.initialpose_estimate");
+  auto* cancel = srf_viz::qt::say(new QPushButton(panel), "srf-nav.navigation.cancel_stop");
   grid->addWidget(pose_button_, 1, 0, 1, 2);
   grid->addWidget(cancel, 1, 2, 1, 2);
   connect(pose_button_, &QPushButton::clicked, this, [this] {
     if (active_tool_ != "initialpose" && slam_status_text() == "idle") {  // web 과 같다: 켜기 전에 막는다
-      status_->setText(QObject::tr("srf-nav.navigation.load_a_map_first_localization"));
+      srf_viz::qt::say(status_, "srf-nav.navigation.load_a_map_first_localization");
       set_tool("");
       return;
     }
@@ -199,9 +200,9 @@ void NavigationPlugin::initialize(VizHost& host) {
   });
 
   // ---- 단일 목표 ----
-  section(2, QObject::tr("srf-nav.navigation.one_goal_click_the_map"));
-  preview_button_ = new QPushButton(QObject::tr("srf-nav.navigation.preview_path"), panel);
-  move_button_ = new QPushButton(QObject::tr("srf-nav.navigation.go"), panel);
+  section(2, srf_viz::i18n::tr_later("srf-nav.navigation.one_goal_click_the_map"));
+  preview_button_ = srf_viz::qt::say(new QPushButton(panel), "srf-nav.navigation.preview_path");
+  move_button_ = srf_viz::qt::say(new QPushButton(panel), "srf-nav.navigation.go");
   grid->addWidget(preview_button_, 3, 0, 1, 2);
   grid->addWidget(move_button_, 3, 2, 1, 2);
   // 3D 탭에 놓아 둔 목표 (draft: 누르고 끌기 = 놓기 + 방향, 표식 끌기 = 옮기기 · Shift 높이 · Ctrl 방향) 가 있으면 같은 버튼이 그것을 보낸다
@@ -217,11 +218,11 @@ void NavigationPlugin::initialize(VizHost& host) {
   connect(move_button_, &QPushButton::clicked, this, [single] { single(false); });
 
   // ---- 멀티 목표 ----
-  section(4, QObject::tr("srf-nav.navigation.several_goals_waypoints"));
-  multi_button_ = new QPushButton(QObject::tr("srf-nav.navigation.add_waypoints"), panel);
-  clear_button_ = new QPushButton(QObject::tr("srf-nav.navigation.clear"), panel);
-  multi_preview_button_ = new QPushButton(QObject::tr("srf-nav.navigation.preview_path"), panel);
-  multi_go_button_ = new QPushButton(QObject::tr("srf-nav.navigation.start"), panel);
+  section(4, srf_viz::i18n::tr_later("srf-nav.navigation.several_goals_waypoints"));
+  multi_button_ = srf_viz::qt::say(new QPushButton(panel), "srf-nav.navigation.add_waypoints");
+  clear_button_ = srf_viz::qt::say(new QPushButton(panel), "srf-nav.navigation.clear");
+  multi_preview_button_ = srf_viz::qt::say(new QPushButton(panel), "srf-nav.navigation.preview_path");
+  multi_go_button_ = srf_viz::qt::say(new QPushButton(panel), "srf-nav.navigation.start");
   grid->addWidget(multi_button_, 5, 0, 1, 2);
   grid->addWidget(clear_button_, 5, 2, 1, 2);
   grid->addWidget(multi_preview_button_, 6, 0, 1, 2);
@@ -240,7 +241,8 @@ void NavigationPlugin::initialize(VizHost& host) {
     update_buttons();
   });
 
-  multi_label_ = new QLabel(QObject::tr("srf-nav.navigation.waypoints").arg(0), panel);
+  multi_label_ = new QLabel(panel);
+  srf_viz::qt::on_language(multi_label_, [this] { update_multi_label(); });
   multi_label_->setWordWrap(true);
   grid->addWidget(multi_label_, 7, 0, 1, 4);
 
@@ -272,7 +274,7 @@ void NavigationPlugin::initialize(VizHost& host) {
   local_scaling_ = add_spin(12, 2, "l scale", 3.0, 0.5, 10.0, 0.5);
   local_width_ = add_spin(13, 0, "l width (m)", 4.0, 1.0, 20.0, 0.5);
   local_height_ = add_spin(13, 2, "l height (m)", 4.0, 1.0, 20.0, 0.5);
-  costmap_apply_ = new QPushButton(QObject::tr("srf-nav.navigation.apply_costmap"), panel);
+  costmap_apply_ = srf_viz::qt::say(new QPushButton(panel), "srf-nav.navigation.apply_costmap");
   grid->addWidget(costmap_apply_, 14, 0, 1, 4);
   connect(costmap_apply_, &QPushButton::clicked, this, [this] { apply_costmap_params(); });
   costmap_label_ = new QLabel("-", panel);
@@ -283,6 +285,7 @@ void NavigationPlugin::initialize(VizHost& host) {
   grid->addWidget(plugins_label_, 16, 0, 1, 4);
 
   dock_->setWidget(panel);
+  srf_viz::qt::on_language(hint_, [this] { update_buttons(); });  // 고른 모드의 " *" 와 안내
   host.add_dock(dock_, Qt::RightDockWidgetArea);
 
   connect(&host.scene(), &SceneView::tool_pose, this,
@@ -334,14 +337,14 @@ void NavigationPlugin::update_hint() {
     return;
   }
   if (active_tool_ == "initialpose") {
-    hint_->setText(QObject::tr("srf-nav.navigation.press_and_drag_on_the"));
+    srf_viz::qt::say(hint_, "srf-nav.navigation.press_and_drag_on_the");
   } else if (active_tool_ == "goal") {
     hint_->setText((single_preview_ ? QObject::tr("srf-nav.navigation.click_the_map_only_plans") : QObject::tr("srf-nav.navigation.click_the_map_goes_to")) +
                    " · " + QObject::tr("srf-nav.navigation.3d_view_press_and_drag"));
   } else if (active_tool_ == "multi") {
-    hint_->setText(QObject::tr("srf-nav.navigation.click_the_map_adds_a"));
+    srf_viz::qt::say(hint_, "srf-nav.navigation.click_the_map_adds_a");
   } else {
-    hint_->setText(QObject::tr("srf-nav.navigation.choose_a_mode_position_one"));
+    srf_viz::qt::say(hint_, "srf-nav.navigation.choose_a_mode_position_one");
   }
 }
 
@@ -536,7 +539,7 @@ void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool fro
       yaw = std::atan2(std::sin(offset + yaw), std::cos(offset + yaw));
       from_map = true;
     } catch (const srf_tf::TransformException&) {
-      status_->setText(QObject::tr("srf-nav.navigation.no_map_tf_do_initialpose"));
+      srf_viz::qt::say(status_, "srf-nav.navigation.no_map_tf_do_initialpose");
       return;
     }
   }
@@ -549,7 +552,7 @@ void NavigationPlugin::handle_tool_pose(double x, double y, double yaw, bool fro
   }
   if (active_tool_ == "initialpose") {
     if (slam_status_text() == "idle") {
-      status_->setText(QObject::tr("srf-nav.navigation.load_a_map_first_localization"));
+      srf_viz::qt::say(status_, "srf-nav.navigation.load_a_map_first_localization");
       set_tool("");
       return;
     }
@@ -600,7 +603,7 @@ void NavigationPlugin::send_draft() {
 
 bool NavigationPlugin::send_goal(double x, double y, double yaw, bool preview, double z) {
   if (slam_status_text() != "localization") {
-    status_->setText(QObject::tr("srf-nav.navigation.load_a_map_first_localization_2"));
+    srf_viz::qt::say(status_, "srf-nav.navigation.load_a_map_first_localization_2");
     return false;
   }
   srf_engine::msgs::PoseStamped message;
@@ -622,15 +625,15 @@ bool NavigationPlugin::send_goal(double x, double y, double yaw, bool preview, d
 
 void NavigationPlugin::publish_multi(bool preview) {
   if (multi_goals_.empty()) {
-    status_->setText(QObject::tr("srf-nav.navigation.no_waypoints_click_the_map"));
+    srf_viz::qt::say(status_, "srf-nav.navigation.no_waypoints_click_the_map");
     return;
   }
   if (slam_status_text() != "localization") {  // web 과 같다: 미리보기도 막는다
-    status_->setText(QObject::tr("srf-nav.navigation.load_a_map_first_localization_2"));
+    srf_viz::qt::say(status_, "srf-nav.navigation.load_a_map_first_localization_2");
     return;
   }
   if (host_->model().fixed_frame() != "map") {
-    status_->setText(QObject::tr("srf-nav.navigation.set_the_fixed_frame_to"));
+    srf_viz::qt::say(status_, "srf-nav.navigation.set_the_fixed_frame_to");
     return;
   }
   std::vector<srf_engine::msgs::PoseStamped> goals;
@@ -686,7 +689,7 @@ void NavigationPlugin::apply_costmap_params() {
     costmap_dirty_ = true;
   }
   refresh_costmap_state();
-  status_->setText(QObject::tr("srf-nav.navigation.costmap_changed"));
+  srf_viz::qt::say(status_, "srf-nav.navigation.costmap_changed");
 }
 
 void NavigationPlugin::refresh_costmap_state() {

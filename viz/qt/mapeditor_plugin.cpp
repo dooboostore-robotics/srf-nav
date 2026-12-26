@@ -28,6 +28,7 @@
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_window.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 namespace srf_nav::viz {
 
@@ -202,55 +203,59 @@ void MapEditorPlugin::initialize(VizHost& host) {
 
   map_combo_ = new QComboBox(tab_);
   map_combo_->setMinimumWidth(180);
-  bar->addWidget(new QLabel(QObject::tr("srf-nav.mapeditor.map"), tab_));
+  bar->addWidget(srf_viz::qt::say(new QLabel(tab_), "srf-nav.mapeditor.map"));
   bar->addWidget(map_combo_);
-  auto button = [&](const QString& text, auto&& on_click) {
-    auto* b = new QPushButton(text, tab_);
+  auto button = [&](const char* text, auto&& on_click) {
+    auto* b = srf_viz::qt::say(new QPushButton(tab_), text);
     connect(b, &QPushButton::clicked, this, on_click);
     bar->addWidget(b);
     return b;
   };
-  button(QObject::tr("srf-nav.mapeditor.open"), [this] { open_map(); });
+  button(srf_viz::i18n::tr_later("srf-nav.mapeditor.open"), [this] { open_map(); });
 
   canvas_ = new MapCanvas(tab_);
   auto* tool = new QComboBox(tab_);
-  tool->addItems({QObject::tr("srf-nav.mapeditor.obstacle_black"), QObject::tr("srf-nav.mapeditor.free_white"), QObject::tr("srf-nav.mapeditor.unknown_gray"), QObject::tr("srf-nav.mapeditor.start_of_the_robot_click")});
+  for (const char* name : {srf_viz::i18n::tr_later("srf-nav.mapeditor.obstacle_black"), srf_viz::i18n::tr_later("srf-nav.mapeditor.free_white"), srf_viz::i18n::tr_later("srf-nav.mapeditor.unknown_gray"), srf_viz::i18n::tr_later("srf-nav.mapeditor.start_of_the_robot_click")}) {
+    const int index = tool->count();
+    tool->addItem(QString());
+    srf_viz::qt::on_language(tool, [tool, index, name] { tool->setItemText(index, QObject::tr(name)); });
+  }
   connect(tool, &QComboBox::currentIndexChanged, this, [this](int i) { canvas_->set_tool(static_cast<MapCanvas::Tool>(i)); });
   auto* brush = new QSpinBox(tab_);
   brush->setRange(1, 15);
   brush->setValue(3);
-  brush->setPrefix(QObject::tr("srf-nav.mapeditor.brush") + " ");
+  srf_viz::qt::on_language(brush, [brush] { brush->setPrefix(QObject::tr("srf-nav.mapeditor.brush") + " "); });
   connect(brush, &QSpinBox::valueChanged, this, [this](int v) { canvas_->set_brush(v); });
   bar->addWidget(tool);
   bar->addWidget(brush);
-  button(QObject::tr("srf-nav.mapeditor.undo"), [this] { canvas_->undo(); });
-  button(QObject::tr("srf-nav.mapeditor.zoom_in"), [this] { canvas_->zoom_by(1.5, QPointF(canvas_->width() / 2.0, canvas_->height() / 2.0)); });
-  button(QObject::tr("srf-nav.mapeditor.zoom_out"), [this] { canvas_->zoom_by(1 / 1.5, QPointF(canvas_->width() / 2.0, canvas_->height() / 2.0)); });
-  button(QObject::tr("srf-nav.mapeditor.fit"), [this] { canvas_->fit(); });
-  button(QObject::tr("srf-nav.mapeditor.save_overwrite"), [this] {
+  button(srf_viz::i18n::tr_later("srf-nav.mapeditor.undo"), [this] { canvas_->undo(); });
+  button(srf_viz::i18n::tr_later("srf-nav.mapeditor.zoom_in"), [this] { canvas_->zoom_by(1.5, QPointF(canvas_->width() / 2.0, canvas_->height() / 2.0)); });
+  button(srf_viz::i18n::tr_later("srf-nav.mapeditor.zoom_out"), [this] { canvas_->zoom_by(1 / 1.5, QPointF(canvas_->width() / 2.0, canvas_->height() / 2.0)); });
+  button(srf_viz::i18n::tr_later("srf-nav.mapeditor.fit"), [this] { canvas_->fit(); });
+  button(srf_viz::i18n::tr_later("srf-nav.mapeditor.save_overwrite"), [this] {
     if (!canvas_->has_map()) { set_status(QObject::tr("srf-nav.mapeditor.open_a_map_first")); return; }
     if (QMessageBox::question(tab_, QObject::tr("srf-nav.mapeditor.save"), QObject::tr("srf-nav.mapeditor.overwrite_the_original_stays_in").arg(QString::fromStdString(name_))) == QMessageBox::Yes) {
       save(name_, true);
     }
   });
-  button(QObject::tr("srf-nav.mapeditor.save_as"), [this] { save_as(); });
-  button(QObject::tr("srf-nav.mapeditor.delete_the_map"), [this] { delete_map(); });
+  button(srf_viz::i18n::tr_later("srf-nav.mapeditor.save_as"), [this] { save_as(); });
+  button(srf_viz::i18n::tr_later("srf-nav.mapeditor.delete_the_map"), [this] { delete_map(); });
   bar->addStretch();
 
   yaml_ = new QPlainTextEdit(tab_);
-  yaml_->setPlaceholderText(QObject::tr("srf-nav.mapeditor.map_yaml_resolution_origin_thresholds"));
+  srf_viz::qt::say(yaml_, "srf-nav.mapeditor.map_yaml_resolution_origin_thresholds", "placeholderText");
   yaml_->setMaximumHeight(130);
   yaml_->setFont(QFont("monospace"));
   connect(yaml_, &QPlainTextEdit::textChanged, this, [this] {
     yaml_dirty_ = true;
     canvas_->set_geo(MapGeo::from_yaml(yaml_->toPlainText().toStdString()));
   });
-  status_ = new QLabel(QObject::tr("srf-nav.mapeditor.choose_a_map"), tab_);
+  status_ = srf_viz::qt::say(new QLabel(tab_), "srf-nav.mapeditor.choose_a_map");
   layout->addWidget(canvas_, 1);
   layout->addWidget(yaml_);
   layout->addWidget(status_);
 
-  host.add_tab(tab_, QObject::tr("srf-nav.common.map_editor"));
+  host.add_tab(tab_, srf_viz::i18n::english("srf-nav.common.map_editor"));
   timer_ = new QTimer(this);
   connect(timer_, &QTimer::timeout, this, &MapEditorPlugin::refresh_list);
   timer_->start(1000);
