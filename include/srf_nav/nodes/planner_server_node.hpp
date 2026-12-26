@@ -42,13 +42,18 @@ class PlannerServerNode final : public srf_engine::Node {
   [[nodiscard]] std::vector<std::string> planner_ids() const;
 
  private:
+  void load_plugin(const std::string& id, const std::string& type);
+  std::string set_plugin(const std::string& wanted);  // 오류 글 ("" = 됐다)
+  [[nodiscard]] NavPlannerPlugin* find_plugin(const std::string& id) const;  // "" = 지금 것. 없으면 nullptr
   [[nodiscard]] srf_nav::ComputePathToPoseResult plan_path(
       const srf_nav::ComputePathToPoseGoal& goal);
   [[nodiscard]] std::optional<Pose2> pose_in_frame(const srf_engine::msgs::PoseStamped& pose, const std::string& frame) const;
 
   CostmapNode& costmap_;
   PlannerRegistry registry_;
-  std::map<std::string, std::unique_ptr<NavPlannerPlugin>> planners_;
+  std::map<std::string, std::unique_ptr<NavPlannerPlugin>> planners_;  // 늘기만 한다: 찾아 둔 포인터는 살아 있다
+  std::string current_;  // planner_id 를 비운 목표가 쓰는 것 (set_plugin)
+  mutable std::mutex plugins_mutex_;  // planners_ · current_
   std::mutex planning_;  // 액션 둘은 스레드가 따로다: 플러그인에는 하나씩 (nav2 도 두 콜백을 dynamic_params_lock_ 하나로 잠근다)
   srf_engine::Parameter<std::vector<std::string>> planner_plugins_;
   srf_engine::Parameter<std::string> plan_topic_;

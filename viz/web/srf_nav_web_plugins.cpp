@@ -134,6 +134,10 @@ void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
   rpc.add("nav/cancel", [nav](const srf_engine::Json&, const WebRpc::Notify&) {
     const bool single = nav->navigate->cancel_all_goals();
     const bool canceled = nav->through->cancel_all_goals() || single;
+    try {
+      nav->path_through->send_goal(ComputePathThroughPosesGoal{});  // 목표 0 개 = 미리보기 경로도 지운다
+    } catch (const std::exception&) {  // planner_server 가 없는 App: 지울 경로도 없다
+    }
     srf_engine::Json result = srf_engine::Json::object();
     result["ok"] = true;
     result["canceled"] = canceled;
@@ -144,6 +148,13 @@ void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
   rpc.add("nav/list_plugins", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     const auto response = context.services().call<srf_engine::msgs::String, srf_engine::msgs::String>(
         params["node"].as_string() + "/list_plugins", srf_engine::msgs::String{});
+    return srf_engine::Json::parse(response.data).value_or(srf_engine::Json::object());
+  });
+
+  // 그 노드의 플러그인 바꾸기 ({node, plugin: id 나 type}): set_plugin 서비스의 답 {ok, error} 그대로
+  rpc.add("nav/set_plugin", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
+    const auto response = context.services().call<srf_engine::msgs::String, srf_engine::msgs::String>(
+        params["node"].as_string() + "/set_plugin", srf_engine::msgs::String{params["plugin"].as_string()});
     return srf_engine::Json::parse(response.data).value_or(srf_engine::Json::object());
   });
 }
@@ -166,6 +177,7 @@ NavigationWebPlugin::NavigationWebPlugin() : VizWebPlugin({"navigation", srf_viz
 void NavigationWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
   host.add_www(SRF_NAV_VIZ_WEB_WWW);
+  srf_map::viz::add_slam_config(host);  // srf-map 의 플러그인 파일 (initial_pose.js)
   add_navigation_topics(host);
   add_navigation_rpc(host.rpc(), host.context());
 }

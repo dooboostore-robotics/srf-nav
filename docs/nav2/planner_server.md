@@ -54,7 +54,8 @@ Error codes (`ComputePathToPoseResult`): `NONE`=0, `UNKNOWN`=200, `INVALID_PLANN
 | Name | Type | Description |
 |---|---|---|
 | `is_path_valid` | `nav2_msgs/IsPathValid` | Request `path`, `waypoints` (ours) → response `is_valid`, `invalid_pose_indices`: is any point of the path ahead of the robot blocked (lethal or inscribed) on the global costmap now? In-process only |
-| `planner_server/list_plugins` | `std_msgs/String` → `std_msgs/String` | JSON `{"loaded": [{id, type, description}], "available": [{type, description}]}` |
+| `planner_server/list_plugins` | `std_msgs/String` → `std_msgs/String` | JSON `{"current": id, "loaded": [{id, type, description}], "available": [{type, description}]}` |
+| `planner_server/set_plugin` | `std_msgs/String` → `std_msgs/String` | Choose the plugin at run time: a loaded id (`GridBased`) or an available type, which is then loaded with id = class name and the parameters `<id>.*`. Used from the next plan (while driving, `navigate_to_pose` plans again every `replanning_period`). A goal that names its own `planner_id` keeps it. Reply: JSON `{"ok": true}` or `{"ok": false, "error": "..."}` |
 
 `is_path_valid` looks from the path point closest to the robot to the one before the last (the last is the goal as asked, which may be blocked). Inscribed cells within 0.3 m of the robot or of one of the request's `waypoints` do not count: planning lets a segment start there too (a robot or a waypoint next to a wall). Without a costmap, a robot pose or path points it answers `is_valid = true`.
 
@@ -112,7 +113,7 @@ auto result = planner->compute_path(goal);
   - It does not own a costmap; it takes a reference to a `CostmapNode` created outside.
   - With an empty `planner_id`, it uses the **first plugin by id name (alphabetical)** (not the order listed in `planner_plugins`).
   - The server handles the path ending (last point = goal, last two points' yaw = goal yaw).
-  - `compute_path_through_poses` uses the same codes 200–208 (Nav2: 300–309, with `NO_VIAPOINTS_GIVEN`); an empty `goals` gives `NO_VALID_PATH`.
+  - `compute_path_through_poses` uses the same codes 200–208 (Nav2: 300–309, with `NO_VIAPOINTS_GIVEN`); an empty `goals` gives `NO_VALID_PATH` and publishes an empty `plan`, which clears a previewed path (the viewers' cancel button sends it).
   - Paths carry z; true 3D search needs `voxel_layer` height layers ([planners.md](planners.md#3d-planning)).
 
 ## Caveats and limitations

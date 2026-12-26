@@ -1,13 +1,14 @@
 import { say, t, tr } from '../i18n.js';
+import { disarmInitialPose, initialPoseArmed, initialPoseButton } from './initial_pose.js';  // srf-map
 import { button, buttonRow, row, setLevel, numberDialog } from './util.js';
 
 // ---- 지도 표시 · 지도 도구 (srf-viz 코어에서 옮겨 왔다) ----
-// costmap (global · local) · plan · local_plan, 보낸 목표 · 웨이포인트, 지도 누르기 도구 (목표 · Initialpose Estimate · 웨이포인트)
+// costmap (global · local) · plan · local_plan, 보낸 목표 · 웨이포인트, 지도 누르기 도구 (목표 · 웨이포인트). 지금 자리 찍기는 srf-map 의 initial_pose.js
 const PLAN_COLOR = '#ff3d00';  // 진한 주황빨강 — odom 분홍 · costmap 자홍 · 지도 파랑과 겹치지 않게
 const COSTMAP_LEGEND = 'linear-gradient(90deg, rgb(0,0,255), rgb(255,0,0) 70%, rgb(0,255,255) 70%, rgb(0,255,255) 85%, rgb(255,0,255) 85%)';  // 낮음→높음 · 몸 안 · 벽
 // 목표 상태: 패널이 mode 를 고르고, 지도 도구가 waypoints · lastGoal 을 채운다
 const nav = {
-  mode: '',          // '', 'pose', 'preview', 'move', 'waypoint'
+  mode: '',          // '', 'preview', 'move', 'waypoint'
   lastGoal: null,    // {x, y, yaw, preview, z} — z 는 3D 탭에서 찍은 목표만 (없거나 0 = 지금 높이 그대로)
   waypoints: [],     // [{x, y, yaw}]
   onSent: () => {},  // 목표 · 위치를 보냈다 (패널이 모드를 끈다)
@@ -307,7 +308,7 @@ function draw3dWaypoints() {
     const from = project3d(waypointDraft.x, waypointDraft.y, 0.05);
     const to = project3d(waypointDraft.cx, waypointDraft.cy, 0.05);
     if (from && to) {
-      const color = nav.mode === 'pose' ? '#ff5fa2' : '#ffb36b';
+      const color = '#ffb36b';
       const angle = Math.atan2(to.y - from.y, to.x - from.x);
       context3d.strokeStyle = color;
       context3d.fillStyle = color;
@@ -409,20 +410,6 @@ function sendGoal(x, y, yaw = 0, preview = false, z = 0) {
     });
 }
 
-// geometry_msgs/PoseWithCovarianceStamped (kind 13) → initialpose
-function sendInitialPose(x, y, yaw = 0) {
-  const writer = new host.Writer();
-  writer.f64(Date.now() / 1000);
-  writer.str('map');
-  writer.f64(x); writer.f64(y); writer.f64(0);
-  writer.f64(0); writer.f64(0); writer.f64(Math.sin(yaw / 2)); writer.f64(Math.cos(yaw / 2));
-  for (let index = 0; index < 36; ++index) {
-    writer.f64(index === 0 ? 0.25 : index === 7 ? 0.25 : index === 35 ? 0.0685 : 0.0);
-  }
-  host.noteReferenceOnly('initialpose');
-  return host.sendBinary('initialpose', 13, writer.data);
-}
-
 // 3D 탭에서 놓아 둔 목표 (draft) 를 보낸다
 // preview 면 경로만 보고 목표는 놓인 채 남는다 (이어서 [이동] 으로 보낸다)
 nav.sendDraft = (preview = nav.lastGoal?.preview) => {
@@ -465,9 +452,6 @@ function addNavigationDisplays(viewerHost) {
       const yaw = (dx * dx + dy * dy > 1e-4) ? Math.atan2(dy, dx) : 0;
       if (nav.mode === 'waypoint') {
         nav.waypoints.push({ x: draft.x, y: draft.y, yaw });
-      } else if (nav.mode === 'pose') {
-        sendInitialPose(draft.x, draft.y, yaw);
-        nav.onSent();
       } else {
         sendGoal(draft.x, draft.y, yaw, nav.mode === 'preview');
         nav.onSent();
@@ -476,13 +460,13 @@ function addNavigationDisplays(viewerHost) {
   };
   host.addMapTool(mapTool);
   // 3D 탭: 미리보기 · 이동 모드에서 누른 곳 = 로봇의 지금 높이 평면 위의 목표. 찍힌 표식은 (모드가 꺼진 뒤에도) 끌어 옮긴다 — Shift+끌기는 높이만 · Ctrl+끌기는 방향만. 처음 누른 채 끌면 방향. [이동] · [경로 미리보기] 를 한 번 더 누르거나 Enter 로 보낸다
-  // Initialpose Estimate · 웨이포인트는 3D 탭에서도 2D 탭과 같다 (누른 곳 = 바닥 평면 위의 자리, 끌면 방향) — 높이는 안 쓴다 (2D 위치 추정)
+  // 웨이포인트는 3D 탭에서도 2D 탭과 같다 (누른 곳 = 바닥 평면 위의 자리, 끌면 방향) — 높이는 안 쓴다
   const flat = (pointer) => pointer.onPlane(0);  // 바닥에 깔린 2D 지도를 보고 찍는다
   let flatDrag = false;
   host.add3dTool?.({
-    active: () => nav.mode !== '' || nav.lastGoal !== null,
+    active: () => !initialPoseArmed() && (nav.mode !== '' || nav.lastGoal !== null),
     down(pointer, event) {
-      if (nav.mode === 'pose' || nav.mode === 'waypoint') {
+      if (nav.mode === 'waypoint') {
         const at = flat(pointer);
         if (!at) return false;
         flatDrag = true;
@@ -535,12 +519,12 @@ function addNavigationDisplays(viewerHost) {
 
   for (const name of ['global_costmap/costmap_voxels', 'local_costmap/costmap_voxels']) host.onTopic(name, () => {}, { kind: 21, qos: 'latched' });  // 로봇이 낼 때만 온다 (voxel_layer)
   host.addOverlay({
-    key: 'global_costmap', topics: ['global_costmap/costmap', 'global_costmap/costmap_voxels'], label: t('srf-nav.navigation.global_costmap'), color: COSTMAP_LEGEND, visible: false, order: 20,
+    key: 'global_costmap', topics: ['global_costmap/costmap', 'global_costmap/costmap_voxels'], label: t('srf-nav.navigation.global_costmap'), tool: t('srf-nav.navigation.global_costmap'), color: COSTMAP_LEGEND, visible: false, order: 20,
     draw2d() { host.draw.grid2d('global_costmap/costmap', costmapCanvas, 0.55); },
     draw3d(ctx, info) { host.draw.grid3d('global_costmap/costmap', costmapCanvas, 0.6); drawVoxels3d('global_costmap/costmap_voxels', info); },
   });
   host.addOverlay({
-    key: 'local_costmap', topics: ['local_costmap/costmap', 'local_costmap/costmap_voxels'], label: t('srf-nav.navigation.local_costmap'), color: COSTMAP_LEGEND, visible: false, order: 21,
+    key: 'local_costmap', topics: ['local_costmap/costmap', 'local_costmap/costmap_voxels'], label: t('srf-nav.navigation.local_costmap'), tool: t('srf-nav.navigation.local_costmap'), color: COSTMAP_LEGEND, visible: false, order: 21,
     draw2d() { host.draw.grid2d('local_costmap/costmap', costmapCanvas, 0.6); },
     draw3d(ctx, info) { host.draw.grid3d('local_costmap/costmap', costmapCanvas, 0.7); drawVoxels3d('local_costmap/costmap_voxels', info); },
   });
@@ -564,6 +548,63 @@ function addNavigationDisplays(viewerHost) {
   });
 }
 
+// 경로 계획기 · 주행 제어기 고르기: 목록 · 지금 것은 서버가 말하고 (<노드>/list_plugins), 고르면 바로 바꾼다 (<노드>/set_plugin — 달리는 중에도). 플러그인은 App 마다 다르니 기준 ★ 에게만
+function pluginChoice(host, body, label, node) {
+  const short = (type) => type.slice(type.lastIndexOf(':') + 1);
+  const field = document.createElement('div');
+  field.className = 'moveit-field';  // 이름은 위, 목록은 폭 전체: 이름이 길어도 겹치지 않는다
+  field.style.marginBottom = '10px';
+  const name = say(document.createElement('label'), label);
+  const select = document.createElement('select');
+  const note = document.createElement('div');
+  note.className = 'muted';
+  note.style.cssText = 'font-size:11px;line-height:1.4';
+  field.append(name, select, note);
+  body.append(field);
+  let turn = 0, shown = '';  // 늦게 온 옛 답은 버린다 · 같은 목록이면 다시 그리지 않는다 (펼쳐 둔 칸이 닫힌다)
+  const read = async () => {
+    const mine = ++turn;
+    let answer = {}, problem = '';
+    try { answer = await host.rpc('nav/list_plugins', { node }); } catch (error) { problem = error.message; }
+    if (mine !== turn) return;
+    const { loaded = [], available = [], current } = answer;
+    const options = [
+      ...loaded.map((item) => [item.id, short(item.type) === item.id ? item.id : `${short(item.type)} (${item.id})`]),
+      ...available.filter((item) => !loaded.some((one) => one.type === item.type)).map((item) => [item.type, short(item.type)]),
+    ];
+    if (shown !== JSON.stringify(options)) {
+      shown = JSON.stringify(options);
+      select.replaceChildren(...options.map(([value, text]) => new Option(text, value)));
+    }
+    select.value = current ?? loaded[0]?.id ?? '';
+    select.disabled = current === undefined;  // set_plugin 이 없는 옛 App 은 보기만
+    say(note, problem ? t('srf-nav.navigation.cannot_read', problem) : t(loaded.find((item) => item.id === select.value)?.description ?? ''));
+  };
+  select.addEventListener('change', async () => {
+    const plugin = select.value;
+    ++turn;
+    select.disabled = true;
+    host.noteReferenceOnly(label);
+    try {
+      const answer = await host.rpc('nav/set_plugin', { node, plugin });
+      if (!answer.ok) throw new Error(answer.error);
+    } catch (error) {
+      host.toast(t('srf-nav.navigation.not_switched', error.message));
+    }
+    read();
+  });
+  setInterval(() => { if (body.offsetParent !== null) read(); }, 2000);  // 다른 화면에서 바꾼 것도 보인다
+  window.addEventListener('app-reference', read);
+  read();
+}
+
+// 묶음 제목 (SLAM 패널의 "적용된 구성" 과 같은 모양)
+function heading(body, text) {
+  const title = say(document.createElement('div'), text);
+  title.style.cssText = 'margin:14px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line);font-weight:600';
+  body.append(title);
+}
+
 export function init(host) {
   addNavigationDisplays(host);
   const body = host.addPanel(t('srf-nav.common.navigation'), { route: 'targets', routeNote: t('srf-nav.navigation.goals_initialpose_waypoints_only_to') });
@@ -581,23 +622,20 @@ export function init(host) {
   };
   host.onTopic('goal_status', (message, origin) => { goalOf.set(origin, String(message.data || '-')); renderPerTarget(); }, { allOrigins: true });
   window.addEventListener('app-targets', renderPerTarget);
-  // 지금 쓰는 경로 계획기 · 주행 제어기 (planner_server · controller_server 파라미터에서 읽는다)
-  const plannerRow = row(body, 'planner');
-  const controllerRow = row(body, 'controller');
+  pluginChoice(host, body, t('srf-nav.navigation.planner'), 'planner_server');
+  pluginChoice(host, body, t('srf-nav.navigation.controller'), 'controller_server');
   const hint = document.createElement('div');
   hint.className = 'muted';
+  hint.style.cssText = 'font-size:11px;line-height:1.4';
   body.append(hint);
 
   let slamMode = 'idle';
-  let mode = '';  // '', 'pose', 'preview', 'move', 'waypoint'
+  let mode = '';  // '', 'preview', 'move', 'waypoint'
 
   // ---- 위치 ----
-  const poseTitle = document.createElement('div');
-  poseTitle.className = 'muted';
-  say(poseTitle, t('srf-nav.navigation.position_localization'));
-  body.append(poseTitle);
+  heading(body, t('srf-nav.navigation.position_localization'));
   const poseRow = buttonRow(body);
-  const poseButton = button(poseRow, t('srf-nav.navigation.initialpose_estimate'), () => toggle('pose'));
+  initialPoseButton(host, poseRow, (on) => { if (on) { mode = ''; disarm(); } updateUi(); });
   const cancelButton = button(poseRow, t('srf-nav.navigation.cancel_stop'), async () => {
     nav.waypoints = [];
     nav.lastGoal = null;  // 목표 표식 (놓아 둔 것 포함) 도 지운다
@@ -606,20 +644,14 @@ export function init(host) {
   }, 'danger');
 
   // ---- 단일 목표 ----
-  const singleTitle = document.createElement('div');
-  singleTitle.className = 'muted';
-  say(singleTitle, t('srf-nav.navigation.one_goal_click_the_map'));
-  body.append(singleTitle);
+  heading(body, t('srf-nav.navigation.one_goal_click_the_map'));
   const singleRow = buttonRow(body);
   // 3D 탭에 놓아 둔 목표 (draft) 가 있으면 같은 버튼이 그것을 보낸다 (Enter 는 놓을 때 고른 쪽)
   const previewButton = button(singleRow, t('srf-nav.navigation.preview_path'), () => (nav.lastGoal?.draft ? nav.sendDraft(true) : toggle('preview')));
   const moveButton = button(singleRow, t('srf-nav.navigation.go'), () => (nav.lastGoal?.draft ? nav.sendDraft(false) : toggle('move')), 'primary');
 
   // ---- 멀티 목표 ----
-  const multiTitle = document.createElement('div');
-  multiTitle.className = 'muted';
-  say(multiTitle, t('srf-nav.navigation.several_goals_waypoints'));
-  body.append(multiTitle);
+  heading(body, t('srf-nav.navigation.several_goals_waypoints'));
   const multiRow = buttonRow(body);
   const waypointButton = button(multiRow, t('srf-nav.navigation.add_waypoints'), () => toggle('waypoint'));
   const multiPreview = button(multiRow, t('srf-nav.navigation.preview_path'), () => sendMulti(true));
@@ -632,6 +664,7 @@ export function init(host) {
   });
   const countLabel = document.createElement('div');
   countLabel.className = 'muted';
+  countLabel.style.cssText = 'font-size:11px;margin-top:6px';
   body.append(countLabel);
 
   function disarm() {
@@ -639,15 +672,8 @@ export function init(host) {
   }
 
   function toggle(next) {
-    if (next === 'pose' && slamMode === 'idle') {
-      setLevel(status, t('srf-nav.navigation.load_a_map_first_localization'), 'bad');
-      host.toast(t('srf-nav.navigation.load_a_map_in_the'));
-      mode = '';
-      disarm();
-      updateUi();
-      return;
-    }
     const same = mode === next;
+    disarmInitialPose();
     disarm();
     mode = same ? '' : next;
     nav.mode = mode;  // 지도 누르기 도구가 이 모드로 받는다
@@ -674,7 +700,6 @@ export function init(host) {
   }
 
   function updateUi() {
-    poseButton.className = mode === 'pose' ? 'primary' : '';
     previewButton.className = mode === 'preview' ? 'primary' : '';
     moveButton.className = mode === 'move' ? 'primary' : '';
     waypointButton.className = mode === 'waypoint' ? 'primary' : '';
@@ -683,7 +708,7 @@ export function init(host) {
     multiGo.disabled = count === 0;
     clearButton.disabled = count === 0;
 
-    if (mode === 'pose') {
+    if (initialPoseArmed()) {
       say(hint, t('srf-nav.navigation.press_and_drag_on_the'));
     } else if (mode === 'preview') {
       say(hint, t((tr) => `${tr('srf-nav.navigation.click_the_map_only_plans')} · ${tr('srf-nav.navigation.3d_view_press_and_drag')}`));
@@ -719,10 +744,7 @@ export function init(host) {
   window.addEventListener('app-reference', () => { slamMode = 'idle'; setLevel(status, '-'); updateUi(); });  // 앞 로봇의 상태를 지운다
 
   // ---- costmap ----
-  const costmapTitle = document.createElement('div');
-  costmapTitle.className = 'muted';
-  costmapTitle.textContent = 'COSTMAP (inflation / scaling)';
-  body.append(costmapTitle);
+  heading(body, 'costmap');
   const costmapGrid = document.createElement('div');
   costmapGrid.className = 'moveit-grid';
   body.append(costmapGrid);
@@ -827,31 +849,6 @@ export function init(host) {
     }
   })();
 
-
-  (async () => {
-    // 플러그인은 서버가 알려준다 (<노드>/list_plugins): loaded = 지금 쓰는 id · 설명, available = 고를 수 있는 것
-    const list = async (node) => {
-      const { loaded = [], available = [] } = await host.rpc('nav/list_plugins', { node });
-      const all = available.map((item) => String(item.type).split('::').pop()).join(', ');
-      return { loaded, tail: all ? t((tr) => ` · ${tr('srf-nav.common.available', all)}`) : '' };
-    };
-    try {
-      const { loaded, tail } = await list('planner_server');
-      // planner_id 를 비운 목표는 이름 순 첫 플러그인 (planner_server: std::map 의 begin = loaded 첫째)
-      const first = loaded[0];
-      say(plannerRow, first
-        ? t((tr) => `${first.id} (${tr(first.description)}) · ${tr('srf-nav.common.all', loaded.map((item) => item.id).join(', '))}${tr(tail)}`)
-        : '-');
-    } catch (error) {
-      say(plannerRow, t('srf-nav.navigation.cannot_read', error.message));
-    }
-    try {
-      const { loaded, tail } = await list('controller_server');
-      say(controllerRow, loaded.length ? t((tr) => loaded.map((item) => `${item.id}: ${tr(item.description)}`).join(', ') + tr(tail)) : '-');
-    } catch (error) {
-      say(controllerRow, t('srf-nav.navigation.cannot_read', error.message));
-    }
-  })();
 
   updateUi();
 }

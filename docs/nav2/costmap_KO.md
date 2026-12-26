@@ -76,7 +76,7 @@ point cloud 장애물이다. 높이가 있는 로봇(드론)이나 3D 센서용�
 - `point_cloud_sources`(기본 `map_surface`. 라이다의 `points` 토픽도 된다)의 source마다 `<source>.topic`(`PointCloud2`, `QOS_SENSOR_DATA`)을 구독한다.
 - 다른 프레임의 cloud는 그 stamp의 TF로 `global_frame`으로 옮긴다(실패하면 가장 새 TF, 그것도 없으면 버린다).
 - **메시지 하나가 그 source의 지금 장애물 전부다**: 앞의 점들은 버린다. 빔으로 지우기도, 시간이 지나 사라지기도 없다.
-- `min_obstacle_height ≤ z ≤ max_obstacle_height`(z는 `global_frame` 기준)인 점은 2D 격자에서 254가 된다. `z_voxels > 0`이면 그 높이 층에도 표시한다: 층 `k`는 `[origin_z + k·z_resolution, origin_z + (k+1)·z_resolution)`을 덮는다.
+- `min_obstacle_height ≤ z ≤ max_obstacle_height`(z는 `global_frame` 기준)인 점은 2D 격자에서 254가 된다. `z_voxels > 0`이면 점을 (`max_obstacle_height`보다 높아도) 그 높이 층에도 표시한다: 층 `k`는 `[origin_z + k·z_resolution, origin_z + (k+1)·z_resolution)`을 덮는다.
 - 2D 지도(`static_layer`)에는 높이가 없으므로 **모르는** 칸만 높이 층으로 복사한다. 지도의 벽은 거기 없다. 벽은 cloud에서 와야 한다. `keepout_filter`는 모든 층에 적용된다.
 - `z_voxels = 0`이면 순수한 2D costmap 그대로다(cloud를 바닥으로 내려 찍기만 한다).
 - `cloud_min_range`(기본 0.0 m)는 센서에서 그보다 가까운 점을 버린다 — 손목 카메라 앞에 있는 로봇 자신의 그리퍼처럼 카메라의 최소 거리 안에 든 것. 아직 센서 프레임인 cloud에만 적용한다.
@@ -167,7 +167,7 @@ flowchart LR
 | `point_cloud_sources` | string[] | `["map_surface"]` | | source 이름들 (읽기 전용) |
 | `<source>.topic` | string | source 이름 | | 읽기 전용 |
 | `min_obstacle_height` | double | `0.05` | | 더 낮은 점은 무시한다 (바닥), m |
-| `max_obstacle_height` | double | `2.0` | | 더 높은 점은 무시한다, m |
+| `max_obstacle_height` | double | `2.0` | | 더 높은 점은 2D 격자에 넣지 않는다, m. 높이 층(`z_voxels`)에는 넣는다 |
 | `z_voxels` | int | `16` | 0–1024 | 높이 층의 수, 0 = 2D만 |
 | `z_resolution` | double | `0.2` | > 0 | 층의 두께, m |
 | `origin_z` | double | `0.0` | | 0번 층의 바닥, m |

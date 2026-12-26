@@ -467,6 +467,13 @@ static void run_nav2_bt_navigator_drives_and_cancels(std::vector<srf_engine::Rem
       },
       2.0));
   CHECK(wait_until([&] { return std::abs(linear.load()) < 1e-9; }, 2.0));
+  CHECK(wait_until([&] { return plan_poses.load() == 0; }, 2.0));  // 취소하면 그려 둔 경로도 지운다
+
+  // 미리보기 경로는 달리는 목표가 아니라 취소할 것이 없다: 목표 0 개로 계획하면 지워진다
+  CHECK(planner.compute_path(srf_nav::ComputePathToPoseGoal{goal, {}, "", false}).error_code == srf_nav::ComputePathToPoseResult::NONE);
+  CHECK(wait_until([&] { return plan_poses.load() > 2; }, 2.0));
+  (void)planner.compute_path_through_poses({});
+  CHECK(wait_until([&] { return plan_poses.load() == 0; }, 2.0));
 
   srf_engine::ActionClient<srf_nav::NavigateThroughPosesGoal,
                       srf_nav::NavigateThroughPosesFeedback,
@@ -494,6 +501,18 @@ static void run_nav2_bt_navigator_drives_and_cancels(std::vector<srf_engine::Rem
         return last_status == "canceled";
       },
       2.0));
+  CHECK(wait_until([&] { return std::abs(linear.load()) < 1e-9; }, 2.0));
+
+  // 달리는 중에 제어기를 바꾸면 (set_plugin) 목표를 그대로 두고 새 것으로 달린다: DWB 의 속도 상한 (0.1) 이 바로 걸린다
+  const auto swapped = nav_client.send_goal(srf_nav::NavigateToPoseGoal{goal, ""});
+  CHECK(wait_until([&] { return linear.load() > 0.15; }, 3.0));
+  (void)monitor.call_service<srf_engine::msgs::String, srf_engine::msgs::String>("controller_server/set_plugin", {"dwb_core::DWBLocalPlanner"});
+  controller.set_parameter("DWBLocalPlanner.max_vel_x", 0.1);
+  CHECK(wait_until([&] { return linear.load() > 0.01 && linear.load() < 0.101; }, 2.0));
+  CHECK(swapped->status() == srf_engine::GoalStatus::Accepted);
+  (void)monitor.call_service<srf_engine::msgs::String, srf_engine::msgs::String>("controller_server/set_plugin", {"FollowPath"});
+  CHECK(wait_until([&] { return linear.load() > 0.15; }, 2.0));
+  CHECK(swapped->cancel());
   CHECK(wait_until([&] { return std::abs(linear.load()) < 1e-9; }, 2.0));
 
   // 달리는 중에 목표 둘이 연달아 오면: 가운데 것은 밀려나고 마지막 것만 달린다 (가운데 것이 끝까지 가면 안 된다)

@@ -76,7 +76,7 @@ Point cloud obstacles, for robots with altitude (drones) or 3D sensors. Add `vox
 - Subscribes to `<source>.topic` (`PointCloud2`, `QOS_SENSOR_DATA`) for each source in `point_cloud_sources` (default `map_surface`; a lidar `points` topic works too).
 - A cloud in another frame is moved into `global_frame` with the TF at its stamp (latest TF if that fails; dropped if there is none).
 - **Each message is the whole current obstacle set of that source**: the previous points are discarded. There is no ray clearing and no expiry.
-- Points with `min_obstacle_height ≤ z ≤ max_obstacle_height` (z in `global_frame`) become 254 in the 2D grid. With `z_voxels > 0` they are also marked in their height layer: layer `k` covers `[origin_z + k·z_resolution, origin_z + (k+1)·z_resolution)`.
+- Points with `min_obstacle_height ≤ z ≤ max_obstacle_height` (z in `global_frame`) become 254 in the 2D grid. With `z_voxels > 0` points, also those above `max_obstacle_height`, are marked in their height layer: layer `k` covers `[origin_z + k·z_resolution, origin_z + (k+1)·z_resolution)`.
 - The 2D map (`static_layer`) has no height, so only its **unknown** cells are copied to the height layers. Map walls are not in them; walls must come from the clouds. `keepout_filter` applies to all layers.
 - `z_voxels = 0` keeps a pure 2D costmap (the cloud is only projected).
 - `cloud_min_range` (default 0.0 m) drops points closer to the sensor than that — the robot's own gripper in front of a wrist camera, inside the camera's minimum range. It applies only to clouds still in the sensor frame.
@@ -167,7 +167,7 @@ Declared only with `voxel_layer` (the height values repaint at once when changed
 | `point_cloud_sources` | string[] | `["map_surface"]` | | Source names (read-only) |
 | `<source>.topic` | string | source name | | Read-only |
 | `min_obstacle_height` | double | `0.05` | | Lower points are ignored (floor), m |
-| `max_obstacle_height` | double | `2.0` | | Higher points are ignored, m |
+| `max_obstacle_height` | double | `2.0` | | Higher points are left out of the 2D grid, m. The height layers (`z_voxels`) still get them |
 | `z_voxels` | int | `16` | 0–1024 | Number of height layers, 0 = 2D only |
 | `z_resolution` | double | `0.2` | > 0 | Layer thickness, m |
 | `origin_z` | double | `0.0` | | Bottom of layer 0, m |

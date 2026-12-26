@@ -148,6 +148,7 @@ All action names are **global names without a node-name prefix** (one nav2 stack
 | `spin` · `backup` · `wait` | action | behavior_server | `nav2_msgs/Spin` · `BackUp` · `Wait` |
 | `is_path_valid` | service (in-process) | planner_server | `nav2_msgs/IsPathValid` |
 | `planner_server/list_plugins` · `controller_server/list_plugins` | service | the node of that name | `std_msgs/String` → JSON in `std_msgs/String` |
+| `planner_server/set_plugin` · `controller_server/set_plugin` | service | the node of that name | `std_msgs/String` (id or type) → JSON in `std_msgs/String`. Switches at run time |
 | `plan` | topic (latch) | planner_server, bt_navigator | `nav_msgs/Path` |
 | `local_plan` | topic | controller_server | `nav_msgs/Path` |
 | `<costmap_name>/costmap` | topic (latch) | CostmapNode | `nav_msgs/OccupancyGrid` |

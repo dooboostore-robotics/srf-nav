@@ -148,6 +148,7 @@ sequenceDiagram
 | `spin` · `backup` · `wait` | 액션 | behavior_server | `nav2_msgs/Spin` · `BackUp` · `Wait` |
 | `is_path_valid` | 서비스 (프로세스 안) | planner_server | `nav2_msgs/IsPathValid` |
 | `planner_server/list_plugins` · `controller_server/list_plugins` | 서비스 | 그 이름의 노드 | `std_msgs/String` → `std_msgs/String`에 담은 JSON |
+| `planner_server/set_plugin` · `controller_server/set_plugin` | 서비스 | 그 이름의 노드 | `std_msgs/String` (id · type) → `std_msgs/String` 에 JSON. 실행 중에 바꾼다 |
 | `plan` | 토픽 (latch) | planner_server, bt_navigator | `nav_msgs/Path` |
 | `local_plan` | 토픽 | controller_server | `nav_msgs/Path` |
 | `<costmap_name>/costmap` | 토픽 (latch) | CostmapNode | `nav_msgs/OccupancyGrid` |

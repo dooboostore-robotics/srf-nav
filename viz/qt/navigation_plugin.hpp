@@ -15,6 +15,7 @@
 
 class QDockWidget;
 class QDoubleSpinBox;
+class QComboBox;
 class QLabel;
 class QPushButton;
 class QTimer;
@@ -50,7 +51,8 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   void apply_costmap_params();
   void refresh_costmap_state();
   bool load_costmap_params();  // 읽었으면 true (아직 서비스가 안 보이면 false — 타이머가 다시 부른다)
-  bool load_plugin_names();  // planner_server · controller_server 가 지금 쓰는 플러그인
+  void set_plugin(const std::string& node, const std::string& plugin);
+  bool load_plugins();  // planner_server · controller_server 의 고르는 칸을 서버의 목록으로
   void tick();  // 300 ms: 안내 글 · goal_status · 웨이포인트 줄 (SLAM 모드) · 못 읽은 파라미터 다시
   void update_hint();
   [[nodiscard]] std::string slam_status_text() const;
@@ -63,7 +65,13 @@ class NavigationPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   QLabel* status_ = nullptr;
   QLabel* multi_label_ = nullptr;
   QLabel* costmap_label_ = nullptr;
-  QLabel* plugins_label_ = nullptr;
+  struct PluginBox {
+    std::string node;
+    QComboBox* box = nullptr;
+    QLabel* note = nullptr;  // 지금 것의 설명
+  };
+  std::vector<PluginBox> plugin_boxes_;
+  std::string plugins_app_;  // 목록을 읽은 App
   QLabel* hint_ = nullptr;
   QPushButton* pose_button_ = nullptr;
   QPushButton* preview_button_ = nullptr;

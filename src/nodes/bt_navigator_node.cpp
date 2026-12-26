@@ -502,6 +502,7 @@ srf_nav::NavigateToPoseResult BtNavigatorNode::execute(NavigateHandle& handle) {
     if (cancel_requested_.load() || handle.is_cancel_requested()) {
       follow->cancel();
       set_follow(nullptr);
+      publish_empty_plan();
       publish_status("canceled");
       result.error_code = srf_nav::NavigateToPoseResult::NONE;
       result.error_msg = "취소";

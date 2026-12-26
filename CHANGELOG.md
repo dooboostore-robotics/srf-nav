@@ -9,10 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- costmap `voxel_layer`: `max_obstacle_height` limits the 2D grid only. The height layers (`z_voxels`) take every point in their range, so a wheeled App plans in 2D under a table and still has the whole 3D costmap.
 - The SLAM / Map panel (web, Qt, terminal) is two panels: **SLAM** here (on/off, state, setup in use, collision monitor) and **Map** in srf-map (id `maps`: load, unload, save, delete, copy, filling when saving). Apps add `"maps"` to their plugins to keep the map buttons. A map copy takes `keyframe_clouds.bin` too.
 
 ### Fixed
 
+- Cancel clears the drawn path: a canceled `navigate_to_pose` publishes an empty `plan`, and the viewers' cancel button also clears a previewed path.
 - Web viewer, SLAM / Map panel: after Start or Stop SLAM the state stayed orange (`slam_mode: mapping`) although it had changed.
 - Regulated Pure Pursuit turned to the goal yaw as soon as the end of the path was near, even on the way out of a path that comes back past its end. controller_server (rightly) did not count that as reached, so the robot stood there. Now it turns only when the carrot is the end of the path and closer than `goal_dist_tol`, and only with `use_rotate_to_heading` (as in Nav2). With `use_rotate_to_heading` on (the default), only paths that start or pass within `goal_dist_tol` of their own end and then go farther than the lookahead distance drive differently; other arrivals are as before.
 - planner_server: `compute_path_to_pose` and `compute_path_through_poses` run on their own threads and could be inside the same planner plugin at once. Now one at a time, as in Nav2.
@@ -22,6 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Web viewer: buttons above the 2D and 3D view show the global and the local costmap. They are off at first and nothing could switch them on.
+- planner_server · controller_server: service `<node>/set_plugin` chooses the planner or controller at run time, also while driving; `list_plugins` tells the `current` one. The Navigation panel (web, Qt) has a list for each.
+- Navigation panel (web): the initial pose button is shared with the Map panel of srf-map.
 - bt_navigator: `replan_through_poses` (default `false`): `navigate_through_poses` asks planner_server every `replanning_period` whether its path is still free and plans the remaining waypoints again when it is not; without a way through it stops and fails.
 - planner_server: service `is_path_valid` (Nav2 IsPathValid, in-process only).
 - controller_server: while `failure_tolerance` makes it stand and try again, it logs why once a second.

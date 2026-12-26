@@ -465,14 +465,15 @@ void CostmapNode::rebuild() {
     for (const auto& [source, points] : clouds) {
       (void)source;
       for (const auto& p : *points) {
-        if (!(p[2] >= low && p[2] <= high) || !std::isfinite(p[0]) || !std::isfinite(p[1])) {  // NaN 은 어느 비교에도 걸리지 않는다
+        if (!(p[2] >= low) || !std::isfinite(p[0]) || !std::isfinite(p[1])) {  // NaN 은 어느 비교에도 걸리지 않는다
           continue;
         }
         const auto cell = costmap->world_to_map(p[0], p[1]);
         if (!cell) {
           continue;
         }
-        if (!cleared("voxel_layer", *cell)) costmap->set_cost(cell->first, cell->second, LETHAL_OBSTACLE);
+        // max_obstacle_height 는 2D 만: 바퀴 로봇은 책상 밑으로 지나가지만 높이 층은 천장까지 안다
+        if (p[2] <= high && !cleared("voxel_layer", *cell)) costmap->set_cost(cell->first, cell->second, LETHAL_OBSTACLE);
         if (const auto k = costmap->z_to_map(p[2]); k && costmap->has_voxels()) {
           costmap->set_voxel_cost(cell->first, cell->second, *k, LETHAL_OBSTACLE);
         }

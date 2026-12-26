@@ -2,6 +2,7 @@
 
 #include <QAbstractSpinBox>
 #include <QApplication>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QDockWidget>
 #include <QGridLayout>
@@ -129,6 +130,10 @@ struct NavigationPlugin::Actions {
       try {
         const bool single = nav_client.cancel_all_goals(to);
         canceled = through_client.cancel_all_goals(to) || single || canceled;
+        try {
+          path_through_client.send_goal(ComputePathThroughPosesGoal{}, {}, to);  // 목표 0 개 = 미리보기 경로도 지운다
+        } catch (const std::exception&) {  // planner_server 가 없는 App: 지울 경로도 없다
+        }
       } catch (const std::exception& exception) {
         error += (error.empty() ? "" : " · ") + srf_engine::net::to_string(to) + " " + srf_engine::i18n::local_message(exception);
       }
@@ -280,12 +285,24 @@ void NavigationPlugin::initialize(VizHost& host) {
   costmap_label_ = new QLabel("-", panel);
   costmap_label_->setWordWrap(true);
   grid->addWidget(costmap_label_, 15, 0, 1, 4);
-  plugins_label_ = new QLabel("planner / controller: -", panel);
-  plugins_label_->setWordWrap(true);
-  grid->addWidget(plugins_label_, 16, 0, 1, 4);
+  int plugin_row = 16;
+  for (const auto& [node, label] : {std::pair{"planner_server", srf_viz::i18n::tr_later("srf-nav.navigation.planner")}, std::pair{"controller_server", srf_viz::i18n::tr_later("srf-nav.navigation.controller")}}) {
+    auto* box = new QComboBox(panel);
+    box->setObjectName(node);
+    box->setMinimumContentsLength(12);
+    box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    auto* note = new QLabel(panel);
+    note->setWordWrap(true);
+    grid->addWidget(srf_viz::qt::say(new QLabel(panel), label), plugin_row, 0);
+    grid->addWidget(box, plugin_row, 1, 1, 3);
+    grid->addWidget(note, plugin_row + 1, 0, 1, 4);
+    plugin_row += 2;
+    plugin_boxes_.push_back({node, box, note});
+    connect(box, qOverload<int>(&QComboBox::activated), this, [this, box, node = std::string(node)](int) { set_plugin(node, box->currentData().toString().toStdString()); });
+  }
 
   dock_->setWidget(panel);
-  srf_viz::qt::on_language(hint_, [this] { update_buttons(); });  // 고른 모드의 " *" 와 안내
+  srf_viz::qt::on_language(hint_, [this] { update_buttons(), plugins_loaded_ = false; });  // 고른 모드의 " *" 와 안내
   host.add_dock(dock_, Qt::RightDockWidgetArea);
 
   connect(&host.scene(), &SceneView::tool_pose, this,
@@ -323,7 +340,8 @@ void NavigationPlugin::tick() {
   }
   // web 은 응답이 올 때까지 기다린다 — 여기서는 서비스가 보일 때까지 다시 부른다 (한 번 읽으면 그만)
   costmap_loaded_ = costmap_loaded_ || load_costmap_params();
-  plugins_loaded_ = plugins_loaded_ || load_plugin_names();
+  if (const auto app = host_->model().focus_robot(); app != plugins_app_) plugins_app_ = app, plugins_loaded_ = false;  // ★ 이 바뀌면 그 App 의 목록으로
+  plugins_loaded_ = plugins_loaded_ || load_plugins();
   if (const auto goal = host_->model().goal_status(); goal && goal->data != last_goal_status_) {
     last_goal_status_ = goal->data;
     status_->setText(QString::fromStdString(goal->data));  // web 의 goal 줄: 버튼 결과와 goal_status 를 같은 자리에
@@ -348,11 +366,8 @@ void NavigationPlugin::update_hint() {
   }
 }
 
-// web 과 같다: 플러그인은 서버의 <노드>/list_plugins 가 알려준다 (글 규칙은 core/nav_text.hpp plugins_text)
-bool NavigationPlugin::load_plugin_names() {
-  if (host_ == nullptr || plugins_label_ == nullptr) {
-    return false;
-  }
+// web 과 같다: 목록 · 지금 것은 서버의 <노드>/list_plugins 가 말한다 (글 규칙은 core/nav_text.hpp plugin_choice)
+bool NavigationPlugin::load_plugins() {
   const auto* peer = host_->model().node().context().peer_network();
   if (peer != nullptr) {  // peer discovery 전에 동기 RPC 로 UI 를 막지 않는다
     const auto services = peer->remote_services();
@@ -360,16 +375,33 @@ bool NavigationPlugin::load_plugin_names() {
       return false;
     }
   }
-  const auto text_of = [this](const std::string& node, bool planner) {
+  for (const auto& [node, box, note] : plugin_boxes_) {
     try {
-      return plugins_text(host_->model().node().call_service<srf_engine::msgs::String, srf_engine::msgs::String>(
-                                 node + "/list_plugins", srf_engine::msgs::String{}).data, planner);
+      const auto choice = plugin_choice(host_->model().node().call_service<srf_engine::msgs::String, srf_engine::msgs::String>(node + "/list_plugins", {}).data);
+      box->clear();
+      for (const auto& [value, text] : choice.options) box->addItem(QString::fromStdString(text), QString::fromStdString(value));
+      box->setCurrentIndex(box->findData(QString::fromStdString(choice.current)));
+      box->setEnabled(!choice.current.empty());
+      note->setText(choice.description.empty() ? QString() : QObject::tr(choice.description.c_str()));
     } catch (const std::exception& error) {
-      return srf_viz::i18n::text("srf-nav.navigation.cannot_read", srf_engine::i18n::local_message(error).c_str());
+      box->setEnabled(false);
+      note->setText(QString::fromStdString(srf_viz::i18n::text("srf-nav.navigation.cannot_read", srf_engine::i18n::local_message(error).c_str())));
     }
-  };
-  plugins_label_->setText(QString::fromStdString("planner: " + text_of("planner_server", true) + "\ncontroller: " + text_of("controller_server", false)));
+  }
   return true;
+}
+
+// 고른 것으로 바꾼다 (<노드>/set_plugin — 달리는 중에도). 플러그인은 로봇마다 다르니 기준 ★ 에게만
+void NavigationPlugin::set_plugin(const std::string& node, const std::string& plugin) {
+  std::string error;
+  try {
+    const auto answer = srf_engine::Json::parse(host_->model().node().call_service<srf_engine::msgs::String, srf_engine::msgs::String>(node + "/set_plugin", {plugin}).data);
+    if (!answer || !(*answer)["ok"].as_bool()) error = answer ? (*answer)["error"].as_string() : "?";
+  } catch (const std::exception& failure) {
+    error = srf_engine::i18n::local_message(failure);
+  }
+  if (!error.empty()) status_->setText(QString::fromStdString(srf_viz::i18n::text("srf-nav.navigation.not_switched", error.c_str())));
+  load_plugins();
 }
 
 bool NavigationPlugin::load_costmap_params() {

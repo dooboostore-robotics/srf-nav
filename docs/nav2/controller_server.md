@@ -97,7 +97,8 @@ Result error codes (`FollowPathResult`): `NONE`=0, `UNKNOWN`=100, `INVALID_CONTR
 
 | Name | Type | Description |
 |---|---|---|
-| `controller_server/list_plugins` | `std_msgs/String` → `std_msgs/String` | JSON `{"loaded": [{id, type, description}], "available": [{type, description}]}` |
+| `controller_server/list_plugins` | `std_msgs/String` → `std_msgs/String` | JSON `{"current": id, "loaded": [{id, type, description}], "available": [{type, description}]}` |
+| `controller_server/set_plugin` | `std_msgs/String` → `std_msgs/String` | Choose the plugin at run time: a loaded id (`FollowPath`) or an available type, which is then loaded with id = class name and the parameters `<id>.*`. Used from the next control tick, also while driving. A goal that names its own `controller_id` keeps it. Reply: JSON `{"ok": true}` or `{"ok": false, "error": "..."}` |
 
 ### Parameters
 

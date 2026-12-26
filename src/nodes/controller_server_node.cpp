@@ -85,19 +85,15 @@ ControllerServerNode::ControllerServerNode(srf_engine::Context& context, Costmap
     const auto kind = declare_parameter<std::string>(
         id + ".plugin", "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController", srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true},
         [this](const std::string& value) { return registry_.contains(value); }).value();
-    auto controller = registry_.create(kind);
-    if (!controller) {
-      throw std::runtime_error("controller plugin not found: " + kind);
-    }
-    controller->set_registry(&registry_);
-    // nav2의 configure(parent, ...)와 같이 서버가 아니라 parent Node로 넘긴다.
-    // *this는 ControllerServerNode지만 플러그인 계약은 Node&다 (슬라이싱 없음).
-    controller->configure(*this, id);
-    controllers_[id] = std::move(controller);
-    logger().info("controller %s: %s", id.c_str(), kind.c_str());
+    load_plugin(id, kind);
   }
+  current_ = controller_plugins_.value().front();
   create_service<srf_engine::msgs::String, srf_engine::msgs::String>(this->name() + "/list_plugins", [this](const srf_engine::msgs::String&) {
-    return srf_engine::msgs::String{plugins_json(controllers_, registry_)};
+    std::lock_guard<std::mutex> lock(plugins_mutex_);
+    return srf_engine::msgs::String{plugins_json(controllers_, registry_, current_)};
+  });
+  create_service<srf_engine::msgs::String, srf_engine::msgs::String>(this->name() + "/set_plugin", [this](const srf_engine::msgs::String& request) {
+    return srf_engine::msgs::String{set_plugin_reply(set_plugin(request.data))};
   });
   odom_subscription_ = subscribe<srf_engine::msgs::Odometry>(
       odom_topic_.value(), [this](const srf_engine::msgs::Odometry& odom) { on_odom(odom); }, srf_engine::QOS_SENSOR_DATA);
@@ -130,6 +126,38 @@ ControllerServerNode::~ControllerServerNode() {
   if (action_) {
     action_->shutdown();
   }
+}
+
+void ControllerServerNode::load_plugin(const std::string& id, const std::string& type) {
+  auto plugin = registry_.create(type);
+  if (!plugin) {
+    throw std::runtime_error("controller plugin not found: " + type);
+  }
+  plugin->set_registry(&registry_);
+  // nav2의 configure(parent, ...)와 같이 서버가 아니라 parent Node로 넘긴다.
+  // *this는 ControllerServerNode지만 플러그인 계약은 Node&다 (슬라이싱 없음).
+  plugin->configure(*this, id);
+  controllers_[id] = std::move(plugin);
+  logger().info("controller %s: %s", id.c_str(), type.c_str());
+}
+
+std::string ControllerServerNode::set_plugin(const std::string& wanted) {
+  std::lock_guard<std::mutex> lock(plugins_mutex_);
+  std::string id = wanted;
+  if (controllers_.count(id) == 0) {
+    if (!registry_.contains(wanted)) return "없는 플러그인: " + wanted;
+    id = plugin_id(wanted);
+    if (controllers_.count(id) == 0) load_plugin(id, wanted);
+  }
+  current_ = id;
+  logger().info("controller = %s", id.c_str());
+  return "";
+}
+
+NavControllerPlugin* ControllerServerNode::find_plugin(const std::string& id) const {
+  std::lock_guard<std::mutex> lock(plugins_mutex_);
+  const auto found = controllers_.find(id.empty() ? current_ : id);
+  return found == controllers_.end() ? nullptr : found->second.get();
 }
 
 void ControllerServerNode::on_tick() {
@@ -188,16 +216,11 @@ srf_nav::FollowPathResult ControllerServerNode::run(
     const srf_nav::FollowPathGoal& goal,
     srf_engine::ServerGoalHandle<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback>* handle) {
   srf_nav::FollowPathResult result;
-  const std::string controller_id =
-      goal.controller_id.empty()
-          ? (controller_plugins_.value().empty() ? std::string{} : controller_plugins_.value().front())
-          : goal.controller_id;
-  auto controller_it = controllers_.find(controller_id);
-  if (controller_it == controllers_.end()) {
+  NavControllerPlugin* controller = find_plugin(goal.controller_id);
+  if (controller == nullptr) {
     return fail(srf_nav::FollowPathResult::INVALID_CONTROLLER,
-                "컨트롤러 '" + controller_id + "'가 없다");
+                "컨트롤러 '" + goal.controller_id + "'가 없다");
   }
-  NavControllerPlugin& controller = *controller_it->second;
   const std::string frame = costmap_.global_frame();
   if (goal.path.poses.empty()) {
     return fail(srf_nav::FollowPathResult::INVALID_PATH, "빈 경로");
@@ -251,6 +274,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       return result;
     }
     ++loops;
+    controller = find_plugin(goal.controller_id);  // 달리는 중에 set_plugin 으로 바꿨으면 이 박자부터 그것으로
     if (replaced()) {
       if (computed == 0) {
         logger().warn("새 경로로 바뀌었다 — 이 경로로는 속도를 한 번도 못 냈다 (돈 횟수 %d · costmap·자세 기다림 %d · 끝 방향 돌기 %d, %.2fs)", loops, waited_costmap,
@@ -320,7 +344,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       const double w = std::max(-final_rotation_speed_.value(),
                                 std::min(final_rotation_speed_.value(),
                                          final_rotation_gain_.value() * yaw_error));
-      publish_command(Velocity{0.0, w, 0.0, climb(goal_z_error)}, controller.local_plan(), dist_to_goal, frame, handle, tick);
+      publish_command(Velocity{0.0, w, 0.0, climb(goal_z_error)}, controller->local_plan(), dist_to_goal, frame, handle, tick);
       ++tick;
       continue;
     }
@@ -349,7 +373,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       }
       z_error = target_z - pose.z;
       if (std::abs(z_error) > z_goal_tolerance_.value()) {  // 높이가 많이 다르면 앞으로 가지 않고 먼저 오르내린다
-        publish_command(Velocity{0.0, 0.0, 0.0, climb(z_error)}, controller.local_plan(), dist_to_goal, frame, handle, tick);
+        publish_command(Velocity{0.0, 0.0, 0.0, climb(z_error)}, controller->local_plan(), dist_to_goal, frame, handle, tick);
         last_valid_cmd_time_ = now();
         ++tick;
         continue;
@@ -362,7 +386,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
     }
     Velocity command;
     try {
-      command = controller.compute_velocity_commands(pose, velocity, path, *costmap, period);
+      command = controller->compute_velocity_commands(pose, velocity, path, *costmap, period);
       ++computed;
       last_valid_cmd_time_ = now();
     } catch (const ControllerError& error) {
@@ -381,7 +405,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       command.linear_y *= scale;
     }
     command.linear_z = climb(z_error);
-    publish_command(command, controller.local_plan(), dist_to_goal, frame, handle, tick);
+    publish_command(command, controller->local_plan(), dist_to_goal, frame, handle, tick);
     ++tick;
   }
 }

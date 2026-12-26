@@ -97,7 +97,8 @@ Feedback: `distance_to_goal` (끝점까지의 직선 거리), `speed` (내보낸
 
 | 이름 | 타입 | 설명 |
 |---|---|---|
-| `controller_server/list_plugins` | `std_msgs/String` → `std_msgs/String` | JSON `{"loaded": [{id, type, description}], "available": [{type, description}]}` |
+| `controller_server/list_plugins` | `std_msgs/String` → `std_msgs/String` | JSON `{"current": id, "loaded": [{id, type, description}], "available": [{type, description}]}` |
+| `controller_server/set_plugin` | `std_msgs/String` → `std_msgs/String` | 실행 중에 플러그인을 고른다: 불러온 id 나 available 의 type. 안 불러온 type 은 그때 불러온다 (id = 클래스 이름, 파라미터는 `<id>.*`). 다음 제어 주기부터 쓴다. 달리는 중에도 된다. 목표가 `controller_id` 를 적었으면 그것이 먼저다. 답: JSON `{"ok": true}` · `{"ok": false, "error": "..."}` |
 
 ### 파라미터
 

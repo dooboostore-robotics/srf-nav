@@ -65,6 +65,10 @@ bool NavActions::cancel(const std::vector<srf_engine::net::AppFilter>& targets) 
     try {
       const bool single = to_pose_.cancel_all_goals(to);
       canceled = through_.cancel_all_goals(to) || single || canceled;
+      try {
+        plan_through_.send_goal(ComputePathThroughPosesGoal{}, {}, to);  // 목표 0 개 = 미리보기 경로도 지운다
+      } catch (const std::exception&) {  // planner_server 가 없는 App: 지울 경로도 없다
+      }
     } catch (const std::exception& error) {
       failed += (failed.empty() ? "" : " · ") + srf_engine::net::to_string(to) + " " + srf_engine::i18n::local_message(error);
     }

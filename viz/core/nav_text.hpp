@@ -2,10 +2,12 @@
 
 // SLAM · Navigation 독의 Qt 와 상관없는 글 규칙 (web slam.js · navigation.js 와 같다). 시험: tests/test_viz_nav_text.cpp
 #include <optional>
+#include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "srf_engine/util/json.hpp"
-#include "srf_engine/util/i18n.hpp"
 
 namespace srf_nav::viz {
 
@@ -20,24 +22,27 @@ inline std::optional<bool> collision_enabled(const std::string& text) {
   return std::nullopt;
 }
 
-// <노드>/list_plugins 의 JSON → 한 줄 (web navigation.js 와 같다). 읽지 못하거나 비면 "-"
-//   planner: "첫 id (설명) — 목록: id, …" (planner_id 를 비운 목표는 이름 순 첫 플러그인) · controller: "id: 설명, …". 뒤에 " · 쓸 수 있는: 클래스, …"
-inline std::string plugins_text(const std::string& json, bool planner) {
-  const auto parsed = srf_engine::Json::parse(json);
-  if (!parsed || (*parsed)["loaded"].as_array().empty()) return "-";
-  const auto& loaded = (*parsed)["loaded"].as_array();
-  std::string text, ids, all;
-  for (const auto& item : loaded) ids += (ids.empty() ? "" : ", ") + item["id"].as_string();
-  if (planner) {
-    text = loaded.front()["id"].as_string() + " (" + srf_engine::i18n::tr(loaded.front()["description"].as_string().c_str()) + ") · " + srf_engine::i18n::text("srf-nav.common.all", ids.c_str());
-  } else {
-    for (const auto& item : loaded) text += (text.empty() ? "" : ", ") + item["id"].as_string() + ": " + srf_engine::i18n::tr(item["description"].as_string().c_str());
+// <노드>/list_plugins 의 JSON → 고르는 칸 (web navigation.js pluginChoice 와 같다). 불러온 것은 id 로, 안 불러온 것은 type 으로 고른다
+struct PluginChoice {
+  std::vector<std::pair<std::string, std::string>> options;  // set_plugin 에 줄 글 · 보일 글
+  std::string current;       // 지금 쓰는 id. 비었으면 못 바꾼다 (set_plugin 이 없는 옛 App)
+  std::string description;   // 지금 것의 설명 (번역 전)
+};
+inline PluginChoice plugin_choice(const std::string& json) {
+  const auto parsed = srf_engine::Json::parse(json).value_or(srf_engine::Json::object());
+  const auto shorten = [](const std::string& type) { return type.substr(type.rfind(':') == std::string::npos ? 0 : type.rfind(':') + 1); };
+  PluginChoice out;
+  out.current = parsed["current"].as_string();
+  std::set<std::string> types;
+  for (const auto& item : parsed["loaded"].as_array()) {
+    const std::string id = item["id"].as_string(), type = item["type"].as_string(), name = shorten(type);
+    types.insert(type);
+    out.options.emplace_back(id, name == id ? id : name + " (" + id + ")");
+    if (id == out.current) out.description = item["description"].as_string();
   }
-  for (const auto& item : (*parsed)["available"].as_array()) {
-    const std::string type = item["type"].as_string();
-    all += (all.empty() ? "" : ", ") + type.substr(type.rfind(':') == std::string::npos ? 0 : type.rfind(':') + 1);
-  }
-  return all.empty() ? text : text + " · " + srf_engine::i18n::text("srf-nav.common.available", all.c_str());
+  for (const auto& item : parsed["available"].as_array())
+    if (const std::string type = item["type"].as_string(); types.count(type) == 0) out.options.emplace_back(type, shorten(type));
+  return out;
 }
 
 }  // namespace srf_nav::viz

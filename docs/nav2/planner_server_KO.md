@@ -54,7 +54,8 @@ flowchart TD
 | 이름 | 타입 | 설명 |
 |---|---|---|
 | `is_path_valid` | `nav2_msgs/IsPathValid` | 요청 `path`, `waypoints`(우리 것) → 응답 `is_valid`, `invalid_pose_indices`: 로봇 앞쪽의 경로점 가운데 지금 global costmap에서 막힌(lethal이나 inscribed) 것이 있나? 프로세스 안에서만 |
-| `planner_server/list_plugins` | `std_msgs/String` → `std_msgs/String` | JSON `{"loaded": [{id, type, description}], "available": [{type, description}]}` |
+| `planner_server/list_plugins` | `std_msgs/String` → `std_msgs/String` | JSON `{"current": id, "loaded": [{id, type, description}], "available": [{type, description}]}` |
+| `planner_server/set_plugin` | `std_msgs/String` → `std_msgs/String` | 실행 중에 플러그인을 고른다: 불러온 id 나 available 의 type. 안 불러온 type 은 그때 불러온다 (id = 클래스 이름, 파라미터는 `<id>.*`). 다음 계획부터 쓴다 (`navigate_to_pose` 는 달리는 중에도 `replanning_period` 마다 다시 계획한다). 목표가 `planner_id` 를 적었으면 그것이 먼저다. 답: JSON `{"ok": true}` · `{"ok": false, "error": "..."}` |
 
 `is_path_valid`는 로봇에 가장 가까운 경로점부터 마지막 바로 앞 점까지 본다(마지막 점은 부탁받은 목표 그대로라 막혀 있을 수 있다). 로봇이나 요청의 `waypoints` 가운데 하나에서 0.3 m 안에 있는 inscribed 칸은 세지 않는다: 계획도 그런 자리에서 구간을 시작하게 해 준다(벽 옆의 로봇이나 경유점). costmap, 로봇 자세, 경로점이 없으면 `is_valid = true`로 답한다.
 
@@ -112,7 +113,7 @@ auto result = planner->compute_path(goal);
   - costmap을 갖고 있지 않다. 밖에서 만든 `CostmapNode`의 참조를 받는다.
   - `planner_id`가 비었으면 **id 이름순(알파벳)으로 첫 플러그인**을 쓴다 (`planner_plugins`에 적힌 차례가 아니다).
   - 경로의 끝(마지막 점 = 목표, 마지막 두 점의 yaw = 목표 yaw)은 서버가 다룬다.
-  - `compute_path_through_poses`도 같은 코드 200–208을 쓴다 (Nav2: 300–309, `NO_VIAPOINTS_GIVEN`이 있다). `goals`가 비면 `NO_VALID_PATH`다.
+  - `compute_path_through_poses`도 같은 코드 200–208을 쓴다 (Nav2: 300–309, `NO_VIAPOINTS_GIVEN`이 있다). `goals`가 비면 `NO_VALID_PATH`이고 빈 `plan`을 내서 미리보기 경로를 지운다 (뷰어의 취소 버튼이 이것을 보낸다).
   - 경로에 z가 있다. 진짜 3D 찾기에는 `voxel_layer`의 높이 층이 필요하다 ([planners.md](planners_KO.md#3d-계획)).
 
 ## 주의할 점과 한계

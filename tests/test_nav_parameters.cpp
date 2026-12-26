@@ -358,7 +358,7 @@ SRF_TEST(nav_controller_server_failure_tolerance_waits_with_zero_velocity) {
   CHECK(eventually([&] { return vx == 0.0; }));
 }
 
-// <노드>/list_plugins: loaded = *_plugins 의 id 와 그 type · 설명, available = registry 의 모든 이름 (고르기는 파라미터 그대로)
+// <노드>/list_plugins: loaded = *_plugins 의 id 와 그 type · 설명, available = registry 의 모든 이름, current = 지금 쓰는 id. set_plugin 이 실행 중에 바꾼다 (안 불러온 type 이면 불러와서), 없는 이름은 거절
 SRF_TEST(nav_servers_list_plugins_by_service) {
   srf_engine::Context context;
   srf_engine::Node client(context, "client");
@@ -390,6 +390,19 @@ SRF_TEST(nav_servers_list_plugins_by_service) {
         {{"GridBased", "nav2_navfn_planner::NavfnPlanner"}, {"Theta", "nav2_theta_star_planner::ThetaStarPlanner"}},
         srf_nav::builtin_planners().names());
   check(list("controller_server"), {{"FollowPath", "dwb_core::DWBLocalPlanner"}}, srf_nav::builtin_controllers().names());
+  const auto set = [&](const std::string& node, const std::string& plugin) {
+    return srf_engine::Json::parse(client.call_service<srf_engine::msgs::String, srf_engine::msgs::String>(node + "/set_plugin", {plugin}).data).value_or(srf_engine::Json::object());
+  };
+  CHECK_EQ(std::string("GridBased"), list("planner_server")["current"].as_string());
+  CHECK(set("planner_server", "Theta")["ok"].as_bool());
+  CHECK_EQ(std::string("Theta"), list("planner_server")["current"].as_string());
+  CHECK(set("controller_server", "nav2_mppi_controller::MPPIController")["ok"].as_bool());
+  CHECK_EQ(std::string("MPPIController"), list("controller_server")["current"].as_string());
+  CHECK_EQ(std::size_t{2}, list("controller_server")["loaded"].as_array().size());
+  CHECK(set("controller_server", "FollowPath")["ok"].as_bool());
+  const auto refused = set("controller_server", "Nope");
+  CHECK(!refused["ok"].as_bool() && !refused["error"].as_string().empty());
+  CHECK_EQ(std::string("FollowPath"), list("controller_server")["current"].as_string());
   for (const char* old : {"planner_server/list_algorithms", "controller_server/list_algorithms"}) CHECK(!context.services().has_service(old));  // 옛 이름은 없다
 }
 

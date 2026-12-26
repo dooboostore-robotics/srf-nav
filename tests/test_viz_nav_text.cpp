@@ -16,10 +16,11 @@ SRF_TEST(viz_nav_text_collision_enabled) {
   CHECK(!collision_enabled("starting").has_value());
 }
 
-SRF_TEST(viz_nav_text_plugins_text) {
-  const std::string json = R"({"loaded":[{"id":"A","type":"x::P","description":"설명 a"},{"id":"B","type":"x::Q","description":"설명 b"}],"available":[{"type":"x::P"},{"type":"Q"}]})";
-  CHECK(plugins_text(json, true) == "A (설명 a) · all: A, B · available: P, Q");
-  CHECK(plugins_text(json, false) == "A: 설명 a, B: 설명 b · available: P, Q");
-  CHECK(plugins_text("not json", true) == "-");
-  CHECK(plugins_text(R"({"loaded":[]})", false) == "-");
+SRF_TEST(viz_nav_text_plugin_choice) {
+  const auto choice = plugin_choice(R"({"current":"B","loaded":[{"id":"A","type":"x::P","description":"a"},{"id":"B","type":"x::B","description":"b"}],"available":[{"type":"x::P"},{"type":"y::Q"}]})");
+  const std::vector<std::pair<std::string, std::string>> expected{{"A", "P (A)"}, {"B", "B"}, {"y::Q", "Q"}};
+  CHECK(choice.options == expected);
+  CHECK(choice.current == "B" && choice.description == "b");
+  CHECK(plugin_choice("not json").options.empty());
+  CHECK(plugin_choice(R"({"loaded":[{"id":"A","type":"x::P"}]})").current.empty());  // 옛 로봇
 }

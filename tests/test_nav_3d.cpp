@@ -106,6 +106,7 @@ SRF_TEST(nav3d_voxel_layer_marks_the_height_band_and_forgets_removed_points) {
     for (double z = 0.0; z <= 1.0; z += 0.05) points.push_back({1.5F, static_cast<float>(y), static_cast<float>(z)});
   for (double x = 0.0; x < 3.0; x += 0.1)  // 바닥 (z 0) 은 장애물이 아니다
     for (double y = 0.0; y < 2.0; y += 0.1) points.push_back({static_cast<float>(x), static_cast<float>(y), 0.0F});
+  points.push_back({0.525F, 1.525F, 2.5F});  // max_obstacle_height (2 m) 위: 높이 층에만
   const std::vector<std::array<std::uint8_t, 3>> colors(points.size(), {128, 128, 128});
   const auto wall = srf_engine::make_cloud(points, colors, "map", 0.0);
   CHECK(eventually([&] {
@@ -116,6 +117,8 @@ SRF_TEST(nav3d_voxel_layer_marks_the_height_band_and_forgets_removed_points) {
   const auto c = global.costmap();
   CHECK_EQ(srf_nav::LETHAL_OBSTACLE, c->cost_at(1.525, 1.0));           // 2D: 높이 구간을 찌부린 것
   CHECK_EQ(srf_nav::FREE_SPACE, c->cost_at(1.525, 1.0, 1.9));           // 벽 위 (1 m 위) 는 날 수 있다
+  CHECK_EQ(srf_nav::LETHAL_OBSTACLE, c->cost_at(0.525, 1.525, 2.5));    // 머리 위 물체: 날 때는 막히고
+  CHECK_EQ(srf_nav::FREE_SPACE, c->cost_at(0.525, 1.525));              // 바닥으로는 밑을 지나간다
   CHECK_EQ(srf_nav::FREE_SPACE, c->cost_at(0.525, 0.525));              // 바닥 점은 걸러졌다
   CHECK_EQ(srf_nav::FREE_SPACE, c->cost_at(0.525, 0.525, 0.5));
   CHECK_EQ(srf_nav::NO_INFORMATION, c->cost_at(0.275, 0.275, 1.1));     // 2D 의 모르는 칸은 모든 층에서 모른다
