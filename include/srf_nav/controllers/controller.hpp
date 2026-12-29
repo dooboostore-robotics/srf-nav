@@ -13,7 +13,8 @@
 
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_engine/plugin.hpp"
+#include "srf_engine/plugin/plugin.hpp"
+#include "srf_engine/plugin/plugin_registry.hpp"
 #include "srf_engine/util/i18n.hpp"
 
 #include "srf_nav/costmap/costmap.hpp"

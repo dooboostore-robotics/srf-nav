@@ -13,6 +13,7 @@
 #include "srf_engine/action.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
+#include "srf_engine/plugin/plugin_slot.hpp"
 #include "srf_tf/buffer.hpp"
 #include "srf_tf/tf_topics.hpp"
 #include "srf_engine/time/timer.hpp"
