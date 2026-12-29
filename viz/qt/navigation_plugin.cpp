@@ -106,6 +106,7 @@ void NavigationPlugin::initialize(VizHost& host) {
     return;
   }
   host_ = &host;
+  for (const char* key : {"global_costmap", "local_costmap"}) host.add_display_tool(key);
   register_codecs();  // goals go to a robot over the peer network
   actions_ = std::make_shared<Actions>(host.model().node().context());
   dock_ = new QDockWidget(srf_viz::i18n::english("srf-nav.common.navigation"), &host.window());
