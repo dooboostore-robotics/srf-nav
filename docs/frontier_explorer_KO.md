@@ -129,7 +129,7 @@ flowchart TD
 ## 예
 
 ```cpp
-#include "srf_engine/action.hpp"
+#include "srf_engine/action/action_client.hpp"
 #include "srf_engine/util/json.hpp"
 #include "srf_nav/nodes/frontier_explorer_node.hpp"
 

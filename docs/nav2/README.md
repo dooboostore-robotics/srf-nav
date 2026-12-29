@@ -201,7 +201,7 @@ auto bt = std::make_unique<srf_nav::BtNavigatorNode>(context);
 Sending a goal:
 
 ```cpp
-#include "srf_engine/action.hpp"
+#include "srf_engine/action/action_client.hpp"
 #include "srf_nav/msgs.hpp"
 
 srf_engine::ActionClient<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback,

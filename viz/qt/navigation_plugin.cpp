@@ -27,7 +27,7 @@
 #include <stdexcept>
 
 #include "core/nav_text.hpp"
-#include "srf_engine/action.hpp"
+#include "srf_engine/action/action_client.hpp"
 #include "srf_nav/codecs.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/math.hpp"

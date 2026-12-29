@@ -24,7 +24,7 @@
 
 #include "core/map_text.hpp"  // srf-map
 #include "srf_engine/msgs.hpp"
-#include "srf_engine/net/origin.hpp"
+#include "srf_engine/net/origin_state.hpp"
 #include "srf_engine/util/base64.hpp"
 #include "srf_engine/util/json.hpp"
 #include "srf_map/map_srv.hpp"

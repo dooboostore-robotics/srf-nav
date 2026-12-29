@@ -5,7 +5,7 @@
 #include <mutex>
 #include <string>
 
-#include "srf_engine/action.hpp"
+#include "srf_engine/action/action_server.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_tf/buffer.hpp"

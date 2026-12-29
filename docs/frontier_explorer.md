@@ -129,7 +129,8 @@ If no map has been received yet or the `map → base_footprint` TF can't be read
 ## Example
 
 ```cpp
-#include "srf_engine/action.hpp"
+#include "srf_engine/action/action_client.hpp"
+#include "srf_engine/action/action_server.hpp"
 #include "srf_engine/util/json.hpp"
 #include "srf_nav/nodes/frontier_explorer_node.hpp"
 

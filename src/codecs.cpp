@@ -11,7 +11,8 @@
 #include "srf_nav/msgs.hpp"
 #include "srf_map/codecs.hpp"
 #include "srf_engine/net/rpc.hpp"
-#include "srf_engine/net/rpc_codec.hpp"
+#include "srf_engine/net/rpc_reader.hpp"
+#include "srf_engine/net/rpc_writer.hpp"
 
 #include "codec_util.hpp"  // srf-engine's codec field helpers (header, pose, …), shared so the bytes stay the same
 

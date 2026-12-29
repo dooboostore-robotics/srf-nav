@@ -4,7 +4,7 @@
 #include <memory>
 #include <vector>
 
-#include "srf_engine/action.hpp"
+#include "srf_engine/action/action_client.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_nav/msgs.hpp"
 

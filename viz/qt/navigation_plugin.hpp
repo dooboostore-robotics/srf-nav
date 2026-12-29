@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "srf_engine/msgs.hpp"
-#include "srf_engine/topic.hpp"
 #include "srf_viz/qt/viz_plugin.hpp"
 
 class QDockWidget;

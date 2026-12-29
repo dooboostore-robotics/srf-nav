@@ -18,7 +18,7 @@
 #include "call_for_targets.hpp"  // srf-map
 #include "core/nav_text.hpp"
 #include "srf_engine/msgs.hpp"
-#include "srf_engine/net/origin.hpp"
+#include "srf_engine/net/publish_target_scope.hpp"
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/viz_model.hpp"

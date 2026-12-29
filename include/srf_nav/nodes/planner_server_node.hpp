@@ -8,7 +8,7 @@
 #include <optional>
 #include <stdexcept>
 
-#include "srf_engine/action.hpp"
+#include "srf_engine/action/action_server.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/plugin/plugin_slot.hpp"

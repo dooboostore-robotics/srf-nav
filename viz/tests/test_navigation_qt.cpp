@@ -20,7 +20,7 @@
 #include <thread>
 #include <vector>
 
-#include "srf_engine/action_types.hpp"
+#include "srf_engine/action/action_types.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/net/net_peer.hpp"
