@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Qt: the plan and the local plan have columns in the table of Apps, as in the web (needs the srf-viz with `AppOverlays::add_column`).
 - Qt: the switches of the global and local costmap above the 2D and 3D views come from this plugin, as in the web.
 - The web panels are written in TypeScript with SWC (`viz/web/front/*.ts`) and built into one file, `artifacts/viz/web/srf_nav.js`, served as `/srf_nav.js` (was `/plugins/slam.js`, `navigation.js`, `mapeditor.js`). They look and work as before, and need a srf-viz with `srf_viz_web_library` and the srf-map that serves `/srf_map.js`.
 - `NavPlannerPlugin` and `NavControllerPlugin` derive from `srf_engine::Plugin`; `PlannerRegistry` and `ControllerRegistry` are `srf_engine::PluginRegistry` of them (needs the srf-engine with `plugin.hpp`). `set_plugin` answers an unknown name in English (`unknown plugin: …`), and `{"ok": false, "error"}` when a plugin fails to load. Removed: `PlannerFactory`, `ControllerFactory`, `nodes/list_plugins.hpp`.

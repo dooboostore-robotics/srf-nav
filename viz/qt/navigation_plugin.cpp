@@ -34,6 +34,7 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_viz/qt/app_overlays.hpp"
 #include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/key_bindings.hpp"
 #include "srf_viz/qt/map_view.hpp"
@@ -107,6 +108,8 @@ void NavigationPlugin::initialize(VizHost& host) {
   }
   host_ = &host;
   for (const char* key : {"global_costmap", "local_costmap"}) host.add_display_tool(key);
+  if (auto* overlays = host.app_overlays())
+    for (const auto layer : {AppOverlays::kPlan, AppOverlays::kLocalPlan}) overlays->add_column(layer);
   register_codecs();  // goals go to a robot over the peer network
   actions_ = std::make_shared<Actions>(host.model().node().context());
   dock_ = new QDockWidget(srf_viz::i18n::english("srf-nav.common.navigation"), &host.window());
