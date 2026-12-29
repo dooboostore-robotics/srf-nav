@@ -47,7 +47,7 @@ SRF_TEST(slam_page_turns_slam_on_and_leaves_maps_to_the_map_panel) {
   robot.publish("map_list", msgs::String{R"([{"name":"office","origin":"","id":""}])"}, srf_engine::QOS_LATCHED);
   robot.publish("collision_status", msgs::String{"enabled | stop: front"}, srf_engine::QOS_LATCHED);
 
-  drive.press("s");  // 탭 글자 = 바로 그 탭
+  drive.open_tab("s");
   CHECK(drive.shows("Main › SLAM"));
   CHECK(until(drive, [&] { return drive.shows("Collision monitor") && drive.shows("enabled | stop: front"); }));
   for (const char* elsewhere : {"office", "Load", "Save the current map", "Unload the map", "Fill 3D on save"}) CHECK(!drive.shows(elsewhere));
@@ -73,6 +73,6 @@ SRF_TEST(slam_page_shows_the_setup_of_the_running_app) {
   srf_viz::tui::App app(viz, {.title = "t"});
   app.install(std::make_unique<srf_nav::viz::SlamTuiPlugin>());
   srf_viz::tui::TuiDriver drive(app, 140, 50);
-  drive.press("s");
+  drive.open_tab("s");
   CHECK(until(drive, [&] { return drive.shows("my_slam") && drive.shows("Closer"); }));
 }

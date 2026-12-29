@@ -119,7 +119,7 @@ SRF_TEST(navigation_screen_guards_and_sends_initialpose_goal_preview) {
   srf_viz::tui::TuiDriver drive(app, 120, 36);
   CHECK(drive.draw().find("SLAM idle") != std::string::npos);
 
-  drive.press("n");  // 탭 글자 = 바로 주행 탭 (가운데 지도에 포커스)
+  drive.open_tab("n");  // 가운데 지도에 포커스
   CHECK(drive.shows("Main › Navigation"));
   drive.press("esc").press("i");  // 오른쪽으로 → 항목 키 = 바로 실행 (Enter 없이) → 초기 위치: 지도로
   CHECK(app.window().focus() == srf_viz::tui::Window::Focus::Main);
@@ -163,7 +163,7 @@ SRF_TEST(navigation_g_is_the_goal_not_the_map_tab_and_refuses_goals_off_the_map)
   robot.publish("map", grid, srf_engine::QOS_LATCHED);
   robot.publish("slam_status", msgs::String{"localization"}, srf_engine::QOS_LATCHED);
   CHECK(until(drive, [&] { return drive.shows("SLAM localization"); }));
-  drive.press("n").press("g");  // 열자마자 g
+  drive.open_tab("n").press("g");  // 열자마자 g
   CHECK(!drive.shows("전역 지도 탭") && drive.shows("Main › Navigation"));
   for (int i = 0; i < 12; ++i) drive.press("left");  // 지도 밖으로 십자선을 옮겨 찍는다
   drive.press("enter");
@@ -177,7 +177,7 @@ SRF_TEST(navigation_waypoints_refuse_when_empty) {
   srf_viz::tui::App app(context, {.title = "t"});
   app.install(std::make_unique<srf_nav::viz::NavigationTuiPlugin>());
   srf_viz::tui::TuiDriver drive(app, 120, 36);
-  drive.press("n").press("esc").press("G");
+  drive.open_tab("n").press("esc").press("G");
   CHECK(until(drive, [&] { return drive.shows("No waypoints"); }));
 }
 
@@ -186,7 +186,7 @@ SRF_TEST(navigation_status_counts_waypoints_being_edited) {
   srf_viz::tui::App app(context, {.title = "t"});
   app.install(std::make_unique<srf_nav::viz::NavigationTuiPlugin>());
   srf_viz::tui::TuiDriver drive(app, 120, 36);
-  drive.press("n").press("esc").press("w");  // 경유점 고치기 → 지도로 (가운데 포커스면 w 는 지도 옮기기)
+  drive.open_tab("n").press("esc").press("w");  // 경유점 고치기 → 지도로 (가운데 포커스면 w 는 지도 옮기기)
   drive.press("enter").press("right").press("enter");        // 아직 보내지 않은 두 점
   CHECK(drive.shows("Waypoints: 2"));                          // 상태도 지도 도구와 같은 점을 센다
   drive.press("backspace");
