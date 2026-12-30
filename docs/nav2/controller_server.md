@@ -30,7 +30,7 @@ flowchart TD
   PC -- no --> F2["FAILED_TO_MAKE_PROGRESS"]
   PC -- yes --> PL["plugin.compute_velocity_commands()"]
   PL -- "ControllerError" --> F3["plugin code<br/>(usually NO_VALID_CONTROL),<br/>after failure_tolerance: PATIENCE_EXCEEDED"]
-  PL --> NEAR["within 0.6 m of the end and moving forward:<br/>scale v, w by max(0.2, d/0.6)"]
+  PL --> NEAR["within goal_slowdown_dist (0.6 m) of the end and moving forward:<br/>scale v, w by max(0.2, d/goal_slowdown_dist)"]
   NEAR --> PUB["publish_command"]
   ROT --> PUB
   PUB --> T
@@ -115,6 +115,7 @@ Result error codes (`FollowPathResult`): `NONE`=0, `UNKNOWN`=100, `INVALID_CONTR
 | `final_rotation_speed` | double | `0.8` | > 0 | Final rotation max angular velocity (rad/s) |
 | `max_linear_accel` | double | `0.0` | ≥ 0 | 0 = no acceleration limit (m/s²) |
 | `max_angular_accel` | double | `0.0` | ≥ 0 | 0 = no acceleration limit (rad/s²) |
+| `goal_slowdown_dist` | double | `0.6` | ≥ 0 | Closer to the end than this it drives slower, down to 20 % (m); 0 = never. Lower it when a new goal comes all the time, as when following another robot |
 | `general_goal_checker.xy_goal_tolerance` | double | `0.25` | > 0 | Arrival distance (m) |
 | `general_goal_checker.yaw_goal_tolerance` | double | `0.25` | > 0 | Arrival angle (rad) |
 | `max_vel_z` | double | `0.0` | ≥ 0 | Max `linear.z` (m/s); 0 = no altitude control |
@@ -155,7 +156,7 @@ To follow a path to the end on the same thread without the action, call `control
 - **Different**:
   - The goal checker and progress checker are not plugins; **one of each is fixed inside the server**.
   - When position is right but heading is off, **the server itself rotates in place** (in Nav2 the plugin handles it).
-  - The rule that slows down within 0.6 m of the end is built into the server (fixed values).
+  - The rule that slows down within 0.6 m of the end is built into the server (`goal_slowdown_dist`).
   - The percentage speed limit scales **the computed linear velocity**, not "a percentage of max speed". Angular velocity is not limited.
   - Acceleration limits (`max_*_accel`) can be applied in the server (leave them at 0 when using velocity_smoother).
 

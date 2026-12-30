@@ -30,7 +30,7 @@ flowchart TD
   PC -- 아니오 --> F2["FAILED_TO_MAKE_PROGRESS"]
   PC -- 예 --> PL["plugin.compute_velocity_commands()"]
   PL -- "ControllerError" --> F3["플러그인의 코드<br/>(보통 NO_VALID_CONTROL),<br/>failure_tolerance 뒤에는 PATIENCE_EXCEEDED"]
-  PL --> NEAR["끝에서 0.6 m 안이고 앞으로 가면:<br/>v, w에 max(0.2, d/0.6)을 곱함"]
+  PL --> NEAR["끝에서 goal_slowdown_dist (0.6 m) 안이고 앞으로 가면:<br/>v, w에 max(0.2, d/goal_slowdown_dist)을 곱함"]
   NEAR --> PUB["publish_command"]
   ROT --> PUB
   PUB --> T
@@ -115,6 +115,7 @@ Feedback: `distance_to_goal` (끝점까지의 직선 거리), `speed` (내보낸
 | `final_rotation_speed` | double | `0.8` | > 0 | 마지막 돌기의 최대 각속도 (rad/s) |
 | `max_linear_accel` | double | `0.0` | ≥ 0 | 0 = 가속도 제한 없음 (m/s²) |
 | `max_angular_accel` | double | `0.0` | ≥ 0 | 0 = 가속도 제한 없음 (rad/s²) |
+| `goal_slowdown_dist` | double | `0.6` | ≥ 0 | 끝에서 이보다 가까우면 20 %까지 느려진다 (m). 0 = 느려지지 않는다. 다른 로봇을 따라갈 때처럼 목표가 계속 새로 오면 줄인다 |
 | `general_goal_checker.xy_goal_tolerance` | double | `0.25` | > 0 | 도착으로 치는 거리 (m) |
 | `general_goal_checker.yaw_goal_tolerance` | double | `0.25` | > 0 | 도착으로 치는 각도 (rad) |
 | `max_vel_z` | double | `0.0` | ≥ 0 | 최대 `linear.z` (m/s). 0 = 높이 제어 없음 |
@@ -155,7 +156,7 @@ auto controller = std::make_unique<srf_nav::ControllerServerNode>(
 - **다른 것**:
   - goal checker와 progress checker는 플러그인이 아니다. **하나씩 서버 안에 고정**되어 있다.
   - 자리는 맞는데 방향이 다르면 **서버 자신이 제자리에서 돈다** (Nav2에서는 플러그인이 한다).
-  - 끝에서 0.6 m 안이면 느려지는 규칙이 서버에 들어 있다 (고정된 값).
+  - 끝에 가까우면 느려지는 규칙이 서버에 들어 있다 (`goal_slowdown_dist`).
   - 퍼센트 속도 제한은 "최고 속도의 몇 퍼센트"가 아니라 **계산한 선속도**에 곱한다. 각속도는 제한하지 않는다.
   - 가속도 제한(`max_*_accel`)을 서버에서 걸 수 있다 (velocity_smoother를 쓰면 0으로 둔다).
 

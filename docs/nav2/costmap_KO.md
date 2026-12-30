@@ -135,6 +135,12 @@ flowchart LR
 
 파라미터 `enable_costmap`(과 `enable_costmap_voxels`): `false`면 빈 격자(cloud)를 한 번 내고 그만 낸다(costmap은 계속 계산하고 쓴다). `true`면 다시 낸다. `enable_speed_limit=false`는 내기만 멈춘다: 마지막 속도 제한은 그대로 남는다.
 
+### 서비스
+
+| 이름 | 타입 | 하는 일 |
+|---|---|---|
+| `<노드 이름>/clear_entirely_<노드 이름>` | `std_srvs/Trigger` | 센서가 찍은 장애물을 모두 잊고 다시 칠한다. 지도와 구역은 그대로다. 실제로 있는 것은 다음 스캔이 다시 찍는다. 로봇의 자리를 새로 정한 (`initialpose`) 뒤에 부른다: 틀린 자리에 찍은 것은 라이다가 닿지 않아 그대로 남는다 |
+
 ### 파라미터
 
 | 이름 | 타입 | 기본값 | 검사 | 설명 |
@@ -231,7 +237,7 @@ auto local = std::make_unique<srf_nav::CostmapNode>(
   - planner는 `footprint` 다각형을 무시한다 (가운데 칸만).
   - 장애물 기억은 시간이 지나도 사라지지 않는다. `voxel_layer`는 cloud 하나를 장애물 전부로 본다: 빔 추적도 복셀 지우기도 없다.
   - static_layer에는 중간 비용(`unknown_cost_value`, `lethal_cost_threshold` 파라미터)이 없다. 문턱값 65는 코드의 상수다.
-  - lifecycle과 `clear_entirely_*` 서비스가 없다.
+  - lifecycle이 없다. `clear_entirely_<이름>`은 `nav2_msgs/ClearEntireCostmap`이 아니라 `Trigger`로 답하고, `clear_around_*` · `clear_except_*` 서비스는 없다.
 
 ## 주의할 점과 한계
 

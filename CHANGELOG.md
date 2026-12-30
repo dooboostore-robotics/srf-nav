@@ -31,6 +31,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- costmap: service `<node>/clear_entirely_<node>` (Nav2) forgets what the sensors marked. Call it after the robot was given a new pose.
+- controller_server: `goal_slowdown_dist` (default `0.6`, as before): how near the end it starts to slow down.
+- The actions `backup` and `spin` go over the network: another App can tell a robot to back up a little or to turn on the spot.
+- The topic `speed_limit` goes over the network: another App can limit the speed of a robot. Before, it stayed inside the App.
+- Web: the plugin `navigation` gives `costmapCanvas` to other plugins, so that a costmap has the same colors on their maps.
 - Web viewer: buttons above the 2D and 3D view show the global and the local costmap. They are off at first and nothing could switch them on.
 - planner_server · controller_server: service `<node>/set_plugin` chooses the planner or controller at run time, also while driving; `list_plugins` tells the `current` one. The Navigation panel (web, Qt) has a list for each.
 - Navigation panel (web): the initial pose button is shared with the Map panel of srf-map.

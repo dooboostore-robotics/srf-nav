@@ -170,6 +170,15 @@ CostmapNode::CostmapNode(srf_engine::Context& context, std::string name, std::ma
           topic, [this, source](const srf_engine::msgs::LaserScan& scan) { on_scan(source, scan); }, srf_engine::QOS_SENSOR_DATA));
     }
   }
+  // nav2 ClearEntireCostmap: 센서가 찍은 것만 잊는다 (지도 · 구역은 그대로). 자리를 고친 뒤처럼 옛 자국이 남았을 때 부른다. 다음 스캔이 다시 찍는다
+  create_service<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>(this->name() + "/clear_entirely_" + this->name(), [this](const srf_engine::msgs::TriggerRequest&) {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      obstacles_.clear(), clouds_.clear();
+    }
+    rebuild();
+    return srf_engine::msgs::TriggerResponse{true, ""};
+  });
   start_timers();
   logger().info("costmap '%s': frame=%s plugins=%zu rolling=%s", this->name().c_str(),
                 global_frame_.value().c_str(), plugins_.value().size(),

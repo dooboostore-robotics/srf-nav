@@ -187,4 +187,9 @@ SRF_TEST(costmap_footprint_clearing_and_denoise_layer) {
   off.value.bool_value = false;
   CHECK((source.call_service<srf_engine::msgs::rcl_interfaces::SetParametersRequest, srf_engine::msgs::rcl_interfaces::SetParametersResponse>("local_costmap/set_parameters", {{off}}).results.at(0).successful));
   CHECK(wait_until([&] { return at(1.525, 1.375) == srf_nav::LETHAL_OBSTACLE; }));
+  // nav2 clear_entirely_<name>: what the sensors marked is forgotten, the walls of the map stay
+  CHECK((source.call_service<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>("local_costmap/clear_entirely_local_costmap", {}).success));
+  CHECK_EQ(srf_nav::FREE_SPACE, at(1.525, 1.375));
+  CHECK_EQ(srf_nav::FREE_SPACE, at(1.525, 1.725));
+  CHECK_EQ(srf_nav::LETHAL_OBSTACLE, at(1.475, 1.525));
 }

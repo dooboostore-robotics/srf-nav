@@ -81,6 +81,7 @@ class ControllerServerNode final : public srf_engine::Node {
   srf_engine::Parameter<std::string> local_plan_topic_;
   srf_engine::Parameter<double> final_rotation_gain_;
   srf_engine::Parameter<double> final_rotation_speed_;
+  srf_engine::Parameter<double> goal_slowdown_dist_;  // 목표까지 이 안에서는 남은 거리만큼 느리게 (m, 0 = 안 한다). 움직이는 것을 따라갈 때 크면 그만큼 뒤처진다
   srf_engine::Parameter<double> max_linear_accel_;
   srf_engine::Parameter<double> max_angular_accel_;
   srf_engine::Parameter<double> xy_goal_tolerance_;

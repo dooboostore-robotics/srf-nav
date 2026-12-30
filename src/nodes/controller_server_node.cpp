@@ -55,6 +55,8 @@ ControllerServerNode::ControllerServerNode(srf_engine::Context& context, Costmap
                                                      [](double value) { return value > 0.0; })),
       final_rotation_speed_(declare_parameter<double>("final_rotation_speed", 0.8,
                                                       [](double value) { return value > 0.0; })),
+      goal_slowdown_dist_(declare_parameter<double>("goal_slowdown_dist", 0.6,
+                                                    [](double value) { return value >= 0.0; })),
       max_linear_accel_(declare_parameter<double>("max_linear_accel", 0.0,
                                                  [](double value) { return value >= 0.0; })),
       max_angular_accel_(declare_parameter<double>("max_angular_accel", 0.0,
@@ -358,8 +360,8 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       stop();
       continue;
     }
-    if (dist_to_goal < 0.6 && command.linear > 0.0) {
-      const double scale = std::max(0.2, dist_to_goal / 0.6);
+    if (const double slow = goal_slowdown_dist_.value(); dist_to_goal < slow && command.linear > 0.0) {
+      const double scale = std::max(0.2, dist_to_goal / slow);
       command.linear *= scale;
       command.angular *= scale;
       command.linear_y *= scale;

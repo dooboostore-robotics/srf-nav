@@ -715,4 +715,5 @@ export function navigation(host: NavigationHost) {
     }
   })();
   update();
+  return { costmapCanvas };  // 다른 플러그인의 지도에도 같은 색으로
 }

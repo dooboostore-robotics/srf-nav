@@ -135,6 +135,12 @@ Every `update_frequency` period it checks the robot pose (`global_frame → robo
 
 Parameter `enable_costmap` (and `enable_costmap_voxels`): `false` publishes one empty grid (cloud) and stops publishing (the costmap is still computed and used); `true` publishes again. `enable_speed_limit=false` only stops publishing: the last speed limit stays in force.
 
+### Services
+
+| Name | Type | What it does |
+|---|---|---|
+| `<node_name>/clear_entirely_<node_name>` | `std_srvs/Trigger` | Forgets every obstacle the sensors marked and repaints. The map and the zones stay. The next scan marks again what is there. Call it after the robot was given a new pose (`initialpose`): what it marked at the wrong place is out of reach of its laser and would stay |
+
 ### Parameters
 
 | Name | Type | Default | Validation | Description |
@@ -231,7 +237,7 @@ Zones come in through `map_markers`, published by the `map_marker` node. For exa
   - Planners ignore the `footprint` polygon (center cell only).
   - Obstacle memory has no time decay. `voxel_layer` takes each cloud as the whole obstacle set: no raytracing or voxel clearing.
   - static_layer has no intermediate costs (`unknown_cost_value`, `lethal_cost_threshold` parameters). The threshold 65 is a code constant.
-  - No lifecycle and no `clear_entirely_*` services.
+  - No lifecycle. `clear_entirely_<name>` answers a `Trigger` instead of `nav2_msgs/ClearEntireCostmap`, and there are no `clear_around_*` and `clear_except_*` services.
 
 ## Caveats and limitations
 

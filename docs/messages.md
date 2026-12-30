@@ -47,7 +47,8 @@ classDiagram
 | Name | Between apps? | Wire codec |
 |---|---|---|
 | `navigate_to_pose` · `navigate_through_poses` · `compute_path_to_pose` · `compute_path_through_poses` | yes | `register_codecs()`; the bytes are pinned by `tests/test_nav_codecs.cpp` |
-| `follow_path` · `spin` · `backup` · `wait` · `is_path_valid` · `speed_limit` | **no**, only inside one `Context` | none |
+| `backup` · `spin` · the topic `speed_limit` | yes | `register_codecs()` (topic kind 63): a control room backs a robot of another App up, turns it and slows it down |
+| `follow_path` · `wait` · `is_path_valid` | **no**, only inside one `Context` | none |
 
 There is no version field in these messages: when a field is added, rebuild every app that sends or receives it.
 

@@ -1,6 +1,7 @@
 // Wire codecs of the nav2 actions and map services (srf_nav::register_codecs): the bytes must not change
 // without a peer protocol version bump, and goals / results survive a trip between two peers.
 
+#include <cmath>
 #include <any>
 #include <atomic>
 #include <chrono>
@@ -9,6 +10,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <typeindex>
 #include <typeinfo>
 #include <vector>
 
@@ -19,6 +21,7 @@
 #include "srf_map/map_srv.hpp"
 #include "srf_nav/codecs.hpp"
 #include "srf_engine/net/rpc.hpp"
+#include "srf_engine/net/topic_codec.hpp"
 #include "srf_engine/util/hash.hpp"
 
 #include "test_framework.hpp"
@@ -192,4 +195,40 @@ SRF_TEST(nav_codecs_actions_roundtrip_between_peers) {
   through_server.shutdown();
   client.shutdown();
   server.shutdown();
+}
+
+SRF_TEST(speed_limit_goes_to_another_app) {
+  srf_nav::register_codecs();
+  const auto* type = srf_engine::net::find_topic_type(std::type_index(typeid(srf_nav::SpeedLimit)));
+  CHECK(type != nullptr);
+  if (type == nullptr) return;
+  const srf_nav::SpeedLimit sent{sample_pose(0.0).header, true, 40.0};
+  srf_engine::net::RpcWriter writer;
+  type->encode(writer, &sent);
+  const auto bytes = writer.data;
+  const auto got = std::static_pointer_cast<const srf_nav::SpeedLimit>(type->decode(bytes.data(), bytes.size()));
+  CHECK(got && got->percentage && got->speed_limit == 40.0 && got->header.frame_id == "map");
+  CHECK(type->decode(bytes.data(), bytes.size() - 4) == nullptr);  // cut off
+}
+
+SRF_TEST(backup_and_spin_go_to_another_app) {
+  srf_nav::register_codecs();
+  const auto *backup = srf_engine::net::find_action_codec(srf_nav::BACKUP_ACTION), *spin = srf_engine::net::find_action_codec(srf_nav::SPIN_ACTION);
+  CHECK(backup != nullptr && spin != nullptr);
+  if (backup == nullptr || spin == nullptr) return;
+  const auto back = backup->encode_goal(srf_nav::BackUpGoal{0.12, 0.08, 5.0}), turn = spin->encode_goal(srf_nav::SpinGoal{-1.5, 9.0});
+  const auto back_got = backup->decode_goal(back.data(), back.size()), turn_got = spin->decode_goal(turn.data(), turn.size());
+  const auto* a = std::any_cast<srf_nav::BackUpGoal>(&back_got);
+  const auto* b = std::any_cast<srf_nav::SpinGoal>(&turn_got);
+  CHECK(a != nullptr && a->backup_dist == 0.12 && a->backup_speed == 0.08 && a->time_allowance == 5.0);
+  CHECK(b != nullptr && b->target_yaw == -1.5 && b->time_allowance == 9.0);
+  CHECK(!spin->decode_goal(turn.data(), turn.size() - 4).has_value());  // cut off
+  const auto endless = spin->encode_goal(srf_nav::SpinGoal{std::nan(""), std::nan("")});
+  CHECK(!spin->decode_goal(endless.data(), endless.size()).has_value());
+  srf_nav::SpinResult failed;
+  failed.error_code = srf_nav::SpinResult::COLLISION_AHEAD, failed.error_msg = "a wall";
+  const auto told = spin->encode_result(failed);
+  const auto told_got = spin->decode_result(told.data(), told.size());
+  const auto* c = std::any_cast<srf_nav::SpinResult>(&told_got);
+  CHECK(c != nullptr && c->error_code == srf_nav::SpinResult::COLLISION_AHEAD && c->error_msg == "a wall");
 }

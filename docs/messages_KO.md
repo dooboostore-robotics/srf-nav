@@ -47,7 +47,8 @@ classDiagram
 | 이름 | App 사이를 오가나? | codec |
 |---|---|---|
 | `navigate_to_pose` · `navigate_through_poses` · `compute_path_to_pose` · `compute_path_through_poses` | 예 | `register_codecs()`. 바이트는 `tests/test_nav_codecs.cpp`가 고정해 둔다 |
-| `follow_path` · `spin` · `backup` · `wait` · `is_path_valid` · `speed_limit` | **아니오**, `Context` 하나 안에서만 | 없음 |
+| `backup` · `spin` · 토픽 `speed_limit` | 예 | `register_codecs()` (토픽 종류 63): 통제실이 다른 App 의 로봇을 물러나게 하고 돌리고 속도를 줄인다 |
+| `follow_path` · `wait` · `is_path_valid` | **아니오**, `Context` 하나 안에서만 | 없음 |
 
 이 메시지들에는 버전 칸이 없다: 필드를 더하면 그것을 보내거나 받는 App을 모두 다시 빌드한다.
 
