@@ -130,7 +130,7 @@ void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
   });
 
   // 요청의 app (대상 로봇) 의 이동 목표를 모두 — 누가 보냈든 정지 버튼이면 선다
-  rpc.add("nav/cancel", [nav](const srf_engine::Json&, const WebRpc::Notify&) {
+  rpc.add_stop("nav/cancel", [nav](const srf_engine::Json&, const WebRpc::Notify&) {
     const bool single = nav->navigate->cancel_all_goals();
     const bool canceled = nav->through->cancel_all_goals() || single;
     try {
@@ -144,7 +144,7 @@ void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
   });
 
   // planner_server · controller_server 의 플러그인 목록 ({node}): 그 노드의 list_plugins 서비스 JSON 그대로
-  rpc.add("nav/list_plugins", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc.add_query("nav/list_plugins", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     const auto response = context.services().call<srf_engine::msgs::String, srf_engine::msgs::String>(
         params["node"].as_string() + "/list_plugins", srf_engine::msgs::String{});
     return srf_engine::Json::parse(response.data).value_or(srf_engine::Json::object());

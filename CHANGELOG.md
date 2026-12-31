@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Web: `nav/cancel` does not wait for what the page sent before it, and what of that is not done yet is refused (needs the srf-viz with `add_stop` and `add_query`).
 - The web panels are classes, one file each, in a folder per plugin (`viz/web/front/{slam,navigation,mapeditor}/`), and `index.ts` exports `PluginDefinition`s (needs the srf-viz with them, and the srf-map with `InitialPose` and `SlamConfigReader`). Names of the elements start with `srf-nav-`. The picture of the map editor is an element of its own. The planner, the controller and the SLAM setup are read when their tab opens, and only while it is shown.
 - Qt: the plan and the local plan have columns in the table of Apps, as in the web (needs the srf-viz with `AppOverlays::add_column`).
 - Qt: the switches of the global and local costmap above the 2D and 3D views come from this plugin, as in the web.
