@@ -1,4 +1,4 @@
-import type { initialPoseButton } from 'srf-map';
+import type { InitialPoseHost } from 'srf-map';
 
 export type Point = { x: number; y: number };
 export type Waypoint = Point & { yaw: number };
@@ -19,4 +19,4 @@ export type NavigationHost = {
   rpc(method: 'nav/list_plugins', params: { node: string }): Promise<ServerPlugins>;
   rpc(method: 'nav/set_plugin', params: { node: string; plugin: string }): Promise<{ ok: boolean; error?: string }>;
   getParameters(node: string, names: string[]): Promise<{ values?: Record<string, number> }>;
-} & Parameters<typeof initialPoseButton>[0];
+} & InitialPoseHost;

@@ -1,4 +1,4 @@
-import { disarmInitialPose } from 'srf-map';
+import { InitialPose } from 'srf-map';
 import { t, tr } from 'srf-viz/i18n';
 import type { NavigationHost, Point, Waypoint } from './NavigationHost.ts';
 import type { Mode } from './NavigationPanel.ts';
@@ -25,7 +25,7 @@ export class Goals {
   /** 켜 둔 것을 다시 고르면 끈다 */
   toggle(next: Mode) {
     const mode = this.mode === next ? '' : next;
-    disarmInitialPose();
+    InitialPose.of(this.host).disarm();
     this.choose(mode);
   }
   choose(mode: Mode) {

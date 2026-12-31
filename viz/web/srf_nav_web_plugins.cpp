@@ -176,7 +176,7 @@ NavigationWebPlugin::NavigationWebPlugin() : VizWebPlugin({"navigation", srf_viz
 void NavigationWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   register_codecs();
   host.add_www(SRF_NAV_VIZ_WEB_WWW);
-  srf_map::viz::add_slam_config(host);  // srf-map 의 플러그인 파일 (initial_pose.ts)
+  srf_map::viz::add_slam_config(host);  // srf-map 의 플러그인 파일 (InitialPose.ts)
   add_navigation_topics(host);
   add_navigation_rpc(host.rpc(), host.context());
 }

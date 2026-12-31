@@ -1,4 +1,4 @@
-import { initialPoseArmed, initialPoseButton } from 'srf-map';
+import { InitialPose } from 'srf-map';
 import { t } from 'srf-viz/i18n';
 import { numberDialog } from 'srf-viz/util';
 import { TargetLines } from '../TargetLines.ts';
@@ -19,7 +19,7 @@ import { ServerPluginChoice } from './ServerPluginChoice.ts';
 const PLAN_COLOR = '#ff3d00';  // 진한 주황빨강 — odom 분홍 · costmap 자홍 · 지도 파랑과 겹치지 않게
 const LOCAL_PLAN_COLOR = '#54d18c';
 
-/** 이동: 목표 · 경유점을 고르고 보내는 패널과 지도 도구, costmap · 경로 · 목표 표시. 지금 자리 찍기는 srf-map 의 initial_pose.ts */
+/** 이동: 목표 · 경유점을 고르고 보내는 패널과 지도 도구, costmap · 경로 · 목표 표시. 지금 자리 찍기는 srf-map 의 InitialPose */
 export class NavigationPlugin implements SrfViz.PluginDefinition {
   private readonly panel: NavigationPanel;
   private readonly goals: Goals;
@@ -76,7 +76,7 @@ export class NavigationPlugin implements SrfViz.PluginDefinition {
 
   private fillPanel() {
     const { host, panel, goals } = this;
-    panel.pose = initialPoseButton(host, host.window.document.createDocumentFragment(), (on) => { if (on) goals.choose(''); else this.show(); });
+    panel.pose = InitialPose.of(host).button(host.window.document.createDocumentFragment(), (on) => { if (on) goals.choose(''); else this.show(); });
     panel.stop = () => this.stop();
     panel.single = (preview) => goals.single(preview);  // Enter 는 놓을 때 고른 쪽으로 보낸다 (GoalKeys)
     panel.addWaypoints = () => goals.toggle('waypoint');
@@ -97,10 +97,11 @@ export class NavigationPlugin implements SrfViz.PluginDefinition {
     host.references.subscribe(() => { this.slamMode = 'idle'; panel.showStatus('-'); this.goals.drop(); });
   }
 
-  private show() { this.panel.show({ mode: this.goals.mode, posing: initialPoseArmed(), waypoints: this.goals.waypoints.length, slam: this.slamMode }); }
+  private show() { this.panel.show({ mode: this.goals.mode, posing: InitialPose.of(this.host).armed, waypoints: this.goals.waypoints.length, slam: this.slamMode }); }
 
   private async stop() {
     this.goals.drop();
+    InitialPose.of(this.host).disarm();
     const { ok, canceled } = await this.goals.cancel();
     this.panel.showStatus(!ok ? t('srf-nav.navigation.some_robots_did_not_get') : canceled ? t('srf-nav.navigation.cancel_requested') : t('srf-nav.navigation.there_is_no_goal_to'), ok ? 'warn' : 'bad');
   }

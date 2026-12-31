@@ -101,7 +101,7 @@ void SlamPlugin::initialize(VizHost& host) {
   status_label_->setMinimumHeight(30);
   grid->addWidget(status_label_, 2, 0, 1, 4);
 
-  // 적용된 구성 (web 의 slam_config.ts drawSlamConfig 와 같다)
+  // 적용된 구성 (web 의 SlamConfigView.ts drawSlamConfig 와 같다)
   config_label_ = new QLabel(panel);
   config_label_->setWordWrap(true);
   config_label_->setTextFormat(Qt::RichText);

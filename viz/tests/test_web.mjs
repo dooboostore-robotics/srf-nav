@@ -31,6 +31,7 @@ const PAGE = async () => {
     window, references, targetChanges: told(), onTopic: (name, callback) => { (topics[name] ??= []).push(callback); }, addMapTool: (tool) => tools2.push(tool), add3dTool: (tool) => tools3.push(tool),
     rpc, rpcTargets: async (method) => [{ origin: star, value: await rpc(method) }], reference: () => star, targets: () => [star], appLabel: (origin) => origin,
     lookup: () => ({ z: 0 }), frameTransform: () => ({ x: 0, y: 0, yaw: 0 }), latest() {}, noteReferenceOnly() {}, toast() {}, addOverlay() {}, getParameters: async () => ({}),
+    sendBinary: (topic) => sent.push([topic, star]), Writer: class { f64() {} str() {} result() { return []; } },
   };
   const { menu } = (await import('/srf_nav.js')).default.navigation(host), { factory: panel } = menu;
   body.append(panel);
@@ -45,6 +46,7 @@ const PAGE = async () => {
     'Enter on the stop button': () => { click('go'); press3(); const stop = button('cancel_stop'); stop.focus(); if (stop.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))) stop.click(); },
     'Enter with nothing focused sends the placed goal': () => { document.activeElement.blur(); click('go'); press3(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); },
     'stop, then a press on the map': () => { click('go'); click('cancel_stop'); press2(); },
+    'stop while the pose of the robot is chosen, then a press on the map': () => { [...body.querySelectorAll('button')].find((b) => b.innerText.trim() === 'srf-map.initial_pose.estimate').click(); click('cancel_stop'); press2(); },
     'Go twice on a placed goal, then a press on the map': () => { click('go'); press3(); click('go'); click('go'); press2(); },
     'another robot while the mode is on': () => { click('go'); choose('B'); press2(); },
     'the pose of the robot is chosen between press and release': () => { click('go'); const at = press2(false); [...body.querySelectorAll('button')].find((b) => b.innerText.trim() === 'srf-map.initial_pose.estimate').click(); at.up(); },
@@ -83,6 +85,7 @@ assert.deepEqual(got, {
   'Enter on the stop button': [stop],
   'Enter with nothing focused sends the placed goal': [go],
   'stop, then a press on the map': [stop],
+  'stop while the pose of the robot is chosen, then a press on the map': [stop],
   'Go twice on a placed goal, then a press on the map': [go],
   'another robot while the mode is on': [],
   'the pose of the robot is chosen between press and release': [],

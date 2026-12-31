@@ -1,4 +1,4 @@
-import { initialPoseArmed } from 'srf-map';
+import { InitialPose } from 'srf-map';
 import type { GoalDrawing } from './draw/GoalDrawing.ts';
 import type { Goals } from './Goals.ts';
 import type { MapGoalTool } from './MapGoalTool.ts';
@@ -18,7 +18,7 @@ export class SceneGoalTool implements SrfViz.Tool3d {
 
   constructor(private readonly host: NavigationHost, private readonly goals: Goals, private readonly map: MapGoalTool, private readonly drawing: GoalDrawing) {}
 
-  active() { return !initialPoseArmed() && (this.goals.mode !== '' || this.goals.last !== null); }
+  active() { return !InitialPose.of(this.host).armed && (this.goals.mode !== '' || this.goals.last !== null); }
 
   down(pointer: SrfViz.Pointer3d, event: PointerEvent) {
     const { goals } = this, { mode, last } = goals;

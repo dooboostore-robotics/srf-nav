@@ -24,7 +24,7 @@ export type CostmapValues = Record<Field, number>;
 export interface NavigationPanel extends HTMLElement {
   /** the planner and the controller */
   choices: HTMLElement[];
-  /** the button of srf-map's initial_pose.ts */
+  /** the button of srf-map's InitialPose.ts */
   pose: HTMLElement;
   stop(): void;
   /** one goal: arms the map, or sends the goal that is put down in 3D */
