@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Web: the height layers of a costmap are read with `cloudReader` of srf-viz (needs the srf-viz that has it).
 - Web: the goals are sent as goals of an action (needs the srf-viz with `add_action`). The navigation panel shows how far it is to the goal that was sent from it, why it failed, and that its end is not known when the connection was lost. What the robot is sent is the same.
 - Web: `nav/cancel` does not wait for what the page sent before it, and what of that is not done yet is refused (needs the srf-viz with `add_action_cancel` and `add_query_service`).
 - The web panels are classes, one file each, in a folder per plugin (`viz/web/front/{slam,navigation,mapeditor}/`), and `index.ts` exports `PluginDefinition`s (needs the srf-viz with them, and the srf-map with `InitialPose` and `SlamConfigReader`). Names of the elements start with `srf-nav-`. The picture of the map editor is an element of its own. The planner, the controller and the SLAM setup are read when their tab opens, and only while it is shown.
