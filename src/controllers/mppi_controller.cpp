@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <utility>
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf_nav {
 
@@ -241,7 +242,7 @@ Velocity MPPIController::compute_velocity_commands(const Pose2& pose, const Velo
   }
   if (lowest >= kCollisionCost) {
     control_.clear();
-    throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL, "모든 후보가 벽에 닿는다");
+    throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL, srf_engine::i18n::english("srf-nav.result.every_candidate_hits"));
   }
   const double temperature = temperature_.value();
   std::vector<double> weights;

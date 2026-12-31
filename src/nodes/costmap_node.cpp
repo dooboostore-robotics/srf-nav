@@ -144,7 +144,7 @@ CostmapNode::CostmapNode(srf_engine::Context& context, std::string name, std::ma
   const auto redraw = [this](bool on) { if (on) publish_costmap(); };
   switch_topic(this->name() + "/costmap", {.clear = true, .on_change = redraw});
   if (has_layer("voxel_layer")) switch_topic(this->name() + "/costmap_voxels", {.clear = true, .on_change = redraw});
-  if (has_layer("speed_filter")) switch_topic(speed_limit_topic_.value(), {.parameter = "enable_speed_limit", .warning = "감속 구역에 들어가거나 나와도 속도 제한이 바뀌지 않는다"});
+  if (has_layer("speed_filter")) switch_topic(speed_limit_topic_.value(), {.parameter = "enable_speed_limit", .warning = "the speed limit does not change at the edge of a slow zone"});
   if (has_layer("static_layer")) {
     map_subscription_ = subscribe<srf_engine::msgs::OccupancyGrid>(
         map_topic_.value(), [this](const srf_engine::msgs::OccupancyGrid& map) { on_map(map); }, srf_engine::QOS_LATCHED);

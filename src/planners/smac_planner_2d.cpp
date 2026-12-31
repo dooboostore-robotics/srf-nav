@@ -4,6 +4,7 @@
 #include <map>
 #include <queue>
 #include <utility>
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf_nav {
 
@@ -87,7 +88,7 @@ std::vector<std::pair<double, double>> SmacPlanner2D::create_plan(const Costmap&
   }
   throw PlannerError(frontier.empty() ? srf_nav::ComputePathToPoseResult::NO_VALID_PATH
                                       : srf_nav::ComputePathToPoseResult::TIMEOUT,
-                     "Smac2D: 길이 없다");
+                     std::string("Smac2D: ") + srf_engine::i18n::english("srf-nav.result.no_way"));
 }
 
 std::vector<std::pair<double, double>> SmacPlanner2D::smooth(

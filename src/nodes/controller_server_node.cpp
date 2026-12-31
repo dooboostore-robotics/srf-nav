@@ -9,6 +9,7 @@
 
 #include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf_nav {
 
@@ -99,7 +100,7 @@ ControllerServerNode::ControllerServerNode(srf_engine::Context& context, Costmap
         speed_limit_percentage_.store(limit.percentage);
       },
       srf_engine::QOS_LATCHED);
-  switch_topic(cmd_vel_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "로봇이 경로를 따라가지 않는다 (목표는 살아 있다 — 켜면 다시 간다)"});
+  switch_topic(cmd_vel_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "the robot does not follow the path (the goal stays, it goes on when this is on again)"});
   switch_topic(local_plan_topic_.value(), {.parameter = "enable_local_plan"});
   tick_timer_ = create_timer(1.0 / controller_frequency_.value(), [this] { on_tick(); });
   action_ = std::make_unique<srf_engine::ActionServer<srf_nav::FollowPathGoal, srf_nav::FollowPathFeedback,
@@ -142,7 +143,7 @@ void ControllerServerNode::stop() {
 
 srf_nav::FollowPathResult ControllerServerNode::fail(int code, const std::string& message) {
   stop();
-  logger().warn("경로 따라가기 실패 (%d): %s", code, message.c_str());
+  logger().warn("following the path failed (%d): %s", code, message.c_str());
   srf_nav::FollowPathResult result;
   result.error_code = code;
   result.error_msg = message;
@@ -181,16 +182,16 @@ srf_nav::FollowPathResult ControllerServerNode::run(
   NavControllerPlugin* controller = controllers_.find(goal.controller_id);
   if (controller == nullptr) {
     return fail(srf_nav::FollowPathResult::INVALID_CONTROLLER,
-                "컨트롤러 '" + goal.controller_id + "'가 없다");
+                srf_engine::i18n::english("srf-nav.result.no_such_controller") + (": " + goal.controller_id));
   }
   const std::string frame = costmap_.global_frame();
   if (goal.path.poses.empty()) {
-    return fail(srf_nav::FollowPathResult::INVALID_PATH, "빈 경로");
+    return fail(srf_nav::FollowPathResult::INVALID_PATH, srf_engine::i18n::english("srf-nav.result.path_empty"));
   }
   const std::string path_frame = goal.path.header.frame_id.empty() ? frame : goal.path.header.frame_id;
   if (!costmap_.buffer().can_transform(frame, path_frame)) {
     return fail(srf_nav::FollowPathResult::TF_ERROR,
-                "경로 좌표계 " + path_frame + "를 costmap 좌표계 " + frame + "로 바꿀 수 없다");
+                srf_engine::i18n::english("srf-nav.result.path_frame") + (": " + path_frame) + " → " + frame);
   }
   std::vector<Pose2> original;
   original.reserve(goal.path.poses.size());
@@ -232,19 +233,19 @@ srf_nav::FollowPathResult ControllerServerNode::run(
     if (handle && handle->is_cancel_requested()) {
       stop();
       result.error_code = srf_nav::FollowPathResult::NONE;
-      result.error_msg = "취소";
+      result.error_msg = srf_engine::i18n::english("srf-nav.result.canceled");
       return result;
     }
     ++loops;
     controller = controllers_.find(goal.controller_id);  // 달리는 중에 set_plugin 으로 바꿨으면 이 박자부터 그것으로
     if (replaced()) {
       if (computed == 0) {
-        logger().warn("새 경로로 바뀌었다 — 이 경로로는 속도를 한 번도 못 냈다 (돈 횟수 %d · costmap·자세 기다림 %d · 끝 방향 돌기 %d, %.2fs)", loops, waited_costmap,
+        logger().warn("replaced by a new path, this one never gave a speed (loops %d, waits for the costmap or the pose %d, turns to the final heading %d, %.2fs)", loops, waited_costmap,
                       rotations, now() - started);
       }
       path_update_ = true;
       result.error_code = srf_nav::FollowPathResult::NONE;
-      result.error_msg = "새 경로로 바뀌었다";
+      result.error_msg = srf_engine::i18n::english("srf-nav.result.replaced");
       return result;
     }
     const auto costmap = costmap_.costmap();
@@ -256,7 +257,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
         continue;
       }
       return fail(srf_nav::FollowPathResult::TF_ERROR,
-                  "local_costmap이 없거나 로봇 위치(TF)를 모른다");
+                  srf_engine::i18n::english("srf-nav.result.no_costmap_or_pose"));
     }
     const Pose2 pose{pose_value->x, pose_value->y, pose_value->theta, costmap_.get_robot_z().value_or(0.0)};
     std::vector<Pose2> path;
@@ -299,8 +300,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
     if (xy_reached_) {  // 남은 것: 끝 방향 (yaw) · 높이
       if (!progress_checker_.check(pose, now())) {
         return fail(srf_nav::FollowPathResult::FAILED_TO_MAKE_PROGRESS,
-                    std::to_string(progress_checker_.movement_time_allowance.value()) +
-                        "초 동안 움직이지 못했다");
+                    srf_engine::i18n::english("srf-nav.result.did_not_move") + (": " + std::to_string(progress_checker_.movement_time_allowance.value())) + " s");
       }
       ++rotations;
       const double w = std::max(-final_rotation_speed_.value(),
@@ -312,8 +312,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
     }
     if (!progress_checker_.check(pose, now())) {
       return fail(srf_nav::FollowPathResult::FAILED_TO_MAKE_PROGRESS,
-                  std::to_string(progress_checker_.movement_time_allowance.value()) +
-                      "초 동안 움직이지 못했다");
+                  srf_engine::i18n::english("srf-nav.result.did_not_move") + (": " + std::to_string(progress_checker_.movement_time_allowance.value())) + " s");
     }
     double z_error = 0.0;
     if (altitude) {  // altitude_lookahead_dist 앞 (3D 거리) 경로 점의 높이를 따라간다 — 제자리 오르내림 마디도 앞을 본다
@@ -356,7 +355,7 @@ srf_nav::FollowPathResult ControllerServerNode::run(
       const double tolerance = failure_tolerance_.value();
       if (tolerance == 0.0 || error.code != srf_nav::FollowPathResult::NO_VALID_CONTROL) return fail(error.code, error.what());
       if (tolerance > 0.0 && now() - last_valid_cmd_time_ > tolerance) return fail(srf_nav::FollowPathResult::PATIENCE_EXCEEDED, error.what());
-      if (now() - refused_at >= 1.0) refused_at = now(), logger().warn("서서 다시 해 본다: %s", error.what());
+      if (now() - refused_at >= 1.0) refused_at = now(), logger().warn("standing, trying again: %s", error.what());
       stop();
       continue;
     }

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <optional>
 #include <utility>
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf_nav {
 
@@ -152,7 +153,7 @@ Velocity DWBLocalPlanner::compute_velocity_commands(const Pose2& pose, const Vel
     }
   }
   if (!best) {
-    throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL, "모든 자취가 벽에 닿는다");
+    throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL, srf_engine::i18n::english("srf-nav.result.every_trajectory_hits"));
   }
   local_plan_ = std::move(best_trajectory);
   return best->second;

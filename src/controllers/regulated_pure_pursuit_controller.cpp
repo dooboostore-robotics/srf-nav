@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf_nav {
 
@@ -18,7 +19,7 @@ void RegulatedPurePursuitController::configure(srf_engine::Node& node, const std
   use_rotate_to_heading_ = node.declare_parameter<bool>(name + ".use_rotate_to_heading", true);
   allow_reversing_ = node.declare_parameter<bool>(name + ".allow_reversing", false);
   if (allow_reversing_.value() && use_rotate_to_heading_.value())  // nav2: "Disabling reversing. Both use_rotate_to_heading and allow_reversing cannot be true"
-    node.logger().warn("%s: use_rotate_to_heading 과 allow_reversing 은 같이 켤 수 없다 — 후진을 끈다 (nav2 와 같다)", name.c_str());
+    node.logger().warn("%s: use_rotate_to_heading and allow_reversing cannot both be on, reversing is off (as in nav2)", name.c_str());
   rotate_to_heading_angular_vel_ =
       node.declare_parameter<double>(name + ".rotate_to_heading_angular_vel", 1.8, positive);
   rotate_to_heading_min_angle_ =
@@ -69,7 +70,7 @@ Velocity RegulatedPurePursuitController::compute_velocity_commands(const Pose2& 
       local_plan_ = simulate(pose, 0.0, w, seconds, std::min(step, seconds));
       for (const auto& point : local_plan_) {
         if (in_collision(costmap, point, pose)) {
-          throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL, "제자리 회전에 몸이 벽에 닿는다");
+          throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL, srf_engine::i18n::english("srf-nav.result.turning_hits"));
         }
       }
     }
@@ -134,7 +135,7 @@ Velocity RegulatedPurePursuitController::compute_velocity_commands(const Pose2& 
     for (const auto& point : local_plan_) {
       if (in_collision(costmap, point, pose)) {
         throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL,
-                              v < 0.0 ? "뒤 경로가 벽에 닿는다" : "앞 경로가 벽에 닿는다");
+                              v < 0.0 ? srf_engine::i18n::english("srf-nav.result.path_behind_hits") : srf_engine::i18n::english("srf-nav.result.path_ahead_hits"));
       }
     }
   }

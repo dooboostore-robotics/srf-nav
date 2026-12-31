@@ -216,7 +216,7 @@ Task<Unit> NavigationModel::plan(const char* action, GoalMsg goal) {
       }
       const auto* found = std::any_cast<Result>(&end.value().result);
       if (end.value().status != srf_engine::GoalStatus::Succeeded || found == nullptr) {
-        return done->reject(found != nullptr && !found->error_msg.empty() ? found->error_msg : std::string(srf_viz::tr("srf-nav.navigation_model.no_path_found")));
+        return done->reject(found != nullptr && !found->error_msg.empty() ? srf_viz::i18n::received(found->error_msg) : std::string(srf_viz::tr("srf-nav.navigation_model.no_path_found")));
       }
       preview_path_.accept(robot, found->path);
       done->resolve(Unit{});

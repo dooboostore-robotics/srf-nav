@@ -10,6 +10,7 @@
 
 #include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf_nav {
 
@@ -125,13 +126,13 @@ srf_nav::ComputePathToPoseResult PlannerServerNode::plan_path(
   NavPlannerPlugin* const planner = planners_.find(goal.planner_id);
   if (planner == nullptr) {
     result.error_code = srf_nav::ComputePathToPoseResult::INVALID_PLANNER;
-    result.error_msg = "planner '" + goal.planner_id + "'가 없다";
+    result.error_msg = srf_engine::i18n::english("srf-nav.result.no_such_planner") + (": " + goal.planner_id);
     return result;
   }
   const auto costmap = costmap_.costmap();
   if (!costmap) {
     result.error_code = srf_nav::ComputePathToPoseResult::UNKNOWN;
-    result.error_msg = "global_costmap에 지도가 아직 없다";
+    result.error_msg = srf_engine::i18n::english("srf-nav.result.no_map_yet");
     return result;
   }
   const std::string frame = costmap_.global_frame();
@@ -140,7 +141,7 @@ srf_nav::ComputePathToPoseResult PlannerServerNode::plan_path(
     const auto parsed = pose_in_frame(goal.start, frame);
     if (!parsed) {
       result.error_code = srf_nav::ComputePathToPoseResult::TF_ERROR;
-      result.error_msg = "시작 좌표계 변환 실패";
+      result.error_msg = srf_engine::i18n::english("srf-nav.result.start_frame");
       return result;
     }
     start = *parsed;
@@ -148,7 +149,7 @@ srf_nav::ComputePathToPoseResult PlannerServerNode::plan_path(
     const auto pose = costmap_.get_robot_pose();
     if (!pose) {
       result.error_code = srf_nav::ComputePathToPoseResult::TF_ERROR;
-      result.error_msg = "로봇 위치 TF가 없다";
+      result.error_msg = srf_engine::i18n::english("srf-nav.result.no_robot_tf");
       return result;
     }
     start = Pose2{pose->x, pose->y, pose->theta, costmap_.get_robot_z().value_or(0.0)};
@@ -156,7 +157,7 @@ srf_nav::ComputePathToPoseResult PlannerServerNode::plan_path(
   auto target = pose_in_frame(goal.goal, frame);
   if (!target) {
     result.error_code = srf_nav::ComputePathToPoseResult::TF_ERROR;
-    result.error_msg = "목표 좌표계 변환 실패";
+    result.error_msg = srf_engine::i18n::english("srf-nav.result.goal_frame");
     return result;
   }
   // shortcut: 높이 0 을 "높이 없음" 으로 읽는다 (바닥 z 0 으로는 못 보낸다), 착륙 목표가 필요해지면 목표에 높이 유무를 따로 싣는다
@@ -199,11 +200,11 @@ srf_nav::ComputePathToPoseResult PlannerServerNode::plan_path(
   } catch (const PlannerError& error) {
     result.error_code = error.code;
     result.error_msg = error.what();
-    logger().warn("경로 계획 실패 (%d): %s", error.code, error.what());
+    logger().warn("path planning failed (%d): %s", error.code, error.what());
   } catch (const std::exception& error) {
     result.error_code = srf_nav::ComputePathToPoseResult::UNKNOWN;
     result.error_msg = error.what();
-    logger().warn("경로 계획 실패: %s", error.what());
+    logger().warn("path planning failed: %s", error.what());
   }
   result.planning_time =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
@@ -226,7 +227,7 @@ srf_nav::ComputePathThroughPosesResult PlannerServerNode::compute_path_through_p
   if (goal.goals.empty()) {  // 갈 곳이 없다 = 경로도 없다: 그려 둔 미리보기를 지운다 (화면의 취소가 이것을 부른다)
     publish(plan_topic_.value(), srf_engine::msgs::Path{srf_engine::msgs::Header{now(), costmap_.global_frame()}, {}}, srf_engine::QOS_LATCHED);
     result.error_code = srf_nav::ComputePathThroughPosesResult::NO_VALID_PATH;
-    result.error_msg = "goals가 비어 있다";
+    result.error_msg = srf_engine::i18n::english("srf-nav.result.no_goals");
     return result;
   }
   srf_engine::msgs::PoseStamped current = goal.start;
@@ -262,7 +263,7 @@ srf_nav::ComputePathThroughPosesResult PlannerServerNode::compute_path_through_p
   }
   if (combined.empty()) {
     result.error_code = srf_nav::ComputePathThroughPosesResult::NO_VALID_PATH;
-    result.error_msg = "경로가 비어 있다";
+    result.error_msg = srf_engine::i18n::english("srf-nav.result.path_empty");
     return result;
   }
   result.path.header = srf_engine::msgs::Header{now(), costmap_.global_frame()};

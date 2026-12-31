@@ -54,7 +54,7 @@ NavigatorNode::NavigatorNode(srf_engine::Context& context, std::string name, std
   local_costmap_topic_ = declare_parameter<std::string>("local_costmap_topic", std::string("local_costmap/costmap"));
   switch_topic(plan_topic_.value(), {.parameter = "enable_plan", .clear = true});
   switch_topic(status_topic_.value(), {.parameter = "enable_goal_status"});
-  switch_topic(cmd_vel_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "로봇이 목표로 가지 않는다"});
+  switch_topic(cmd_vel_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "the robot does not go to the goal"});
   switch_topic(global_costmap_topic_.value(), {.parameter = "enable_global_costmap", .clear = true});
   switch_topic(local_costmap_topic_.value(), {.parameter = "enable_local_costmap", .clear = true});
   map_frame_ = declare_parameter<std::string>("map_frame", std::string("map"));
@@ -487,7 +487,7 @@ void NavigatorNode::handle_goal(const srf_engine::msgs::PoseStamped& goal_messag
   }
   const auto goal = to_map(goal_message);
   if (!goal) {
-    publish_status("goal frame TF 없음");
+    publish_status("no TF of the goal frame");
     return;
   }
   const auto start = robot_pose();

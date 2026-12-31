@@ -8,6 +8,7 @@
 #include <queue>
 #include <tuple>
 #include <utility>
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf_nav {
 
@@ -127,7 +128,7 @@ std::vector<std::pair<double, double>> SmacPlannerHybrid::create_plan(const Cost
   std::priority_queue<StateEntry, std::vector<StateEntry>, std::greater<>> frontier;
   const auto first_state = to_state(start.x, start.y, start.yaw);
   if (!first_state) {
-    throw PlannerError(srf_nav::ComputePathToPoseResult::START_OUTSIDE_MAP, "SmacHybrid: 시작이 지도 밖");
+    throw PlannerError(srf_nav::ComputePathToPoseResult::START_OUTSIDE_MAP, std::string("SmacHybrid: ") + srf_engine::i18n::english("srf-nav.result.start_outside"));
   }
   poses[*first_state] = start;
   best[*first_state] = 0.0;
@@ -195,7 +196,7 @@ std::vector<std::pair<double, double>> SmacPlannerHybrid::create_plan(const Cost
   }
   throw PlannerError(frontier.empty() ? srf_nav::ComputePathToPoseResult::NO_VALID_PATH
                                       : srf_nav::ComputePathToPoseResult::TIMEOUT,
-                     "SmacHybrid: 길이 없다");
+                     std::string("SmacHybrid: ") + srf_engine::i18n::english("srf-nav.result.no_way"));
 }
 
 }  // namespace srf_nav

@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "srf_engine/math.hpp"
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf_nav {
 
@@ -123,7 +124,7 @@ void RotationShimController::check_collision(const Costmap& costmap, const Pose2
     // footprint 가 있으면 돌린 yaw 에서 몸 다각형이 닿는지 본다 (없으면 중심 칸)
     if (costmap.footprint_cost(pose.x, pose.y, yaw, pose.z) >= max_cost_threshold_.value()) {
       throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL,
-                            "RotationShimController: 회전 경로에 장애물이 있다");
+                            std::string("RotationShimController: ") + srf_engine::i18n::english("srf-nav.result.obstacle_in_the_turn"));
     }
   }
 }
@@ -133,7 +134,7 @@ Velocity RotationShimController::compute_velocity_commands(
     const Costmap& costmap, double dt) {
   if (!primary_) {
     throw ControllerError(srf_nav::FollowPathResult::NO_VALID_CONTROL,
-                          "RotationShimController: primary controller가 없다");
+                          std::string("RotationShimController: ") + srf_engine::i18n::english("srf-nav.result.no_primary_controller"));
   }
 
   const Sample sample = sample_path(path);

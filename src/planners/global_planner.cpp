@@ -6,6 +6,7 @@
 #include <optional>
 #include <queue>
 #include <unordered_map>
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf_nav {
 
@@ -18,13 +19,13 @@ std::pair<Cell, Cell> endpoints(const Costmap& costmap, const Pose2& start, cons
   const auto s = costmap.world_to_map(start.x, start.y);
   const auto g = costmap.world_to_map(goal.x, goal.y);
   if (!s) {
-    throw PlannerError(srf_nav::ComputePathToPoseResult::START_OUTSIDE_MAP, "시작이 지도 밖이다");
+    throw PlannerError(srf_nav::ComputePathToPoseResult::START_OUTSIDE_MAP, srf_engine::i18n::english("srf-nav.result.start_outside"));
   }
   if (!g) {
-    throw PlannerError(srf_nav::ComputePathToPoseResult::GOAL_OUTSIDE_MAP, "목표가 지도 밖이다");
+    throw PlannerError(srf_nav::ComputePathToPoseResult::GOAL_OUTSIDE_MAP, srf_engine::i18n::english("srf-nav.result.goal_outside"));
   }
   if (costmap.cost(s->first, s->second) == LETHAL_OBSTACLE) {
-    throw PlannerError(srf_nav::ComputePathToPoseResult::START_OCCUPIED, "시작이 벽 안이다");
+    throw PlannerError(srf_nav::ComputePathToPoseResult::START_OCCUPIED, srf_engine::i18n::english("srf-nav.result.start_in_a_wall"));
   }
   Cell goal_cell = *g;
   if (!passable(costmap.cost(goal_cell.first, goal_cell.second), allow_unknown)) {
@@ -50,7 +51,7 @@ std::pair<Cell, Cell> endpoints(const Costmap& costmap, const Pose2& start, cons
       }
     }
     if (!best) {
-      throw PlannerError(srf_nav::ComputePathToPoseResult::GOAL_OCCUPIED, "목표가 벽이고 tolerance 안에 갈 곳이 없다");
+      throw PlannerError(srf_nav::ComputePathToPoseResult::GOAL_OCCUPIED, srf_engine::i18n::english("srf-nav.result.goal_in_a_wall"));
     }
     goal_cell = best->second;
   }
@@ -193,14 +194,14 @@ std::vector<srf_engine::msgs::Point> plan_voxels(const Costmap& costmap, const P
   };
   const auto start_voxel = locate(start);
   if (!start_voxel) {
-    throw PlannerError(srf_nav::ComputePathToPoseResult::START_OUTSIDE_MAP, "시작이 지도 (높이 층) 밖이다");
+    throw PlannerError(srf_nav::ComputePathToPoseResult::START_OUTSIDE_MAP, srf_engine::i18n::english("srf-nav.result.start_outside_layers"));
   }
   const auto goal_raw = locate(goal);
   if (!goal_raw) {
-    throw PlannerError(srf_nav::ComputePathToPoseResult::GOAL_OUTSIDE_MAP, "목표가 지도 (높이 층) 밖이다");
+    throw PlannerError(srf_nav::ComputePathToPoseResult::GOAL_OUTSIDE_MAP, srf_engine::i18n::english("srf-nav.result.goal_outside_layers"));
   }
   if (cost(*start_voxel) == LETHAL_OBSTACLE) {
-    throw PlannerError(srf_nav::ComputePathToPoseResult::START_OCCUPIED, "시작이 벽 안이다");
+    throw PlannerError(srf_nav::ComputePathToPoseResult::START_OCCUPIED, srf_engine::i18n::english("srf-nav.result.start_in_a_wall"));
   }
   // 시작이 팽창 안 (벽은 아님) 이면 0.3 m 안은 지나가게 한다 (2D make_passable 과 같다)
   const bool stuck = !passable(cost(*start_voxel), options.allow_unknown);
@@ -231,7 +232,7 @@ std::vector<srf_engine::msgs::Point> plan_voxels(const Costmap& costmap, const P
       }
     }
     if (!best) {
-      throw PlannerError(srf_nav::ComputePathToPoseResult::GOAL_OCCUPIED, "목표가 벽이고 tolerance 안에 갈 곳이 없다");
+      throw PlannerError(srf_nav::ComputePathToPoseResult::GOAL_OCCUPIED, srf_engine::i18n::english("srf-nav.result.goal_in_a_wall"));
     }
     goal_voxel = best->second;
   }
@@ -328,7 +329,7 @@ std::vector<srf_engine::msgs::Point> plan_voxels(const Costmap& costmap, const P
     }
   }
   throw PlannerError(frontier.empty() ? srf_nav::ComputePathToPoseResult::NO_VALID_PATH : srf_nav::ComputePathToPoseResult::TIMEOUT,
-                     "3D: 길이 없다");
+                     std::string("3D: ") + srf_engine::i18n::english("srf-nav.result.no_way"));
 }
 
 void NavPlannerPlugin::configure(srf_engine::Node& node, const std::string& name) {

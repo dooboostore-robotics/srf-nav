@@ -147,7 +147,7 @@ CollisionMonitorNode::CollisionMonitorNode(srf_engine::Context& context, std::st
                                                                  std::vector<std::string>{"PolygonStop", "PolygonSlow"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})),
       observation_sources_(declare_parameter<std::vector<std::string>>("observation_sources",
                                                                        std::vector<std::string>{"scan"}, srf_engine::msgs::rcl_interfaces::ParameterDescriptor{.read_only = true})) {
-  switch_topic(cmd_vel_out_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "바퀴가 명령을 받지 못해 로봇이 선다 (충돌 검사를 끄는 것은 enabled)"});
+  switch_topic(cmd_vel_out_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "the wheels get no commands and the robot stands (to turn the collision check off, use enabled)"});
   switch_topic(status_topic_.value(), {.parameter = "enable_collision_status"});
   for (const auto& polygon_name : polygon_names_.value()) {
     const auto [default_points, unused] = default_polygon(polygon_name);
@@ -190,7 +190,7 @@ CollisionMonitorNode::CollisionMonitorNode(srf_engine::Context& context, std::st
       const srf_engine::msgs::rcl_interfaces::ParameterDescriptor fixed{.read_only = true};
       polygon.holonomic = declare_parameter<bool>(polygon_name + ".holonomic", false, fixed).value();
       const auto names = declare_parameter<std::vector<std::string>>(polygon_name + ".velocity_polygons", std::vector<std::string>{}, fixed).value();
-      if (names.empty()) throw std::invalid_argument("collision_monitor: " + polygon_name + ".velocity_polygons 가 없다 (type: velocity_polygon)");
+      if (names.empty()) throw std::invalid_argument("collision_monitor: " + polygon_name + ".velocity_polygons is missing (type: velocity_polygon)");
       for (const auto& one : names) polygon.velocity_polygons.push_back(declare_velocity_polygon(polygon_name + "." + one, polygon.holonomic));
     }
     polygons_.push_back(std::move(polygon));
@@ -221,10 +221,10 @@ CollisionMonitorNode::CollisionMonitorNode(srf_engine::Context& context, std::st
 CollisionMonitorNode::VelocityPolygonParams CollisionMonitorNode::declare_velocity_polygon(const std::string& name, bool holonomic) {
   VelocityPolygonParams out;
   out.points = declare_parameter<std::vector<double>>(name + ".points", std::vector<double>{}, [](const std::vector<double>& value) { return value.empty() || valid_polygon_points(value); });
-  if (out.points.value().empty()) throw std::invalid_argument("collision_monitor: " + name + ".points 가 없다");
+  if (out.points.value().empty()) throw std::invalid_argument("collision_monitor: " + name + ".points is missing");
   const auto required = [&](const char* key) {  // nav2 처럼 기본값이 없다
     auto parameter = declare_parameter<double>(name + key, std::numeric_limits<double>::quiet_NaN());
-    if (std::isnan(parameter.value())) throw std::invalid_argument("collision_monitor: " + name + key + " 가 없다");
+    if (std::isnan(parameter.value())) throw std::invalid_argument("collision_monitor: " + name + key + " is missing");
     return parameter;
   };
   out.linear_min = required(".linear_min"), out.linear_max = required(".linear_max");

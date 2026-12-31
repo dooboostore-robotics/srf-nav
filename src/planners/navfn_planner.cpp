@@ -4,6 +4,7 @@
 #include <map>
 #include <queue>
 #include <utility>
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf_nav {
 
@@ -71,7 +72,7 @@ std::vector<std::pair<double, double>> NavfnPlanner::create_plan(const Costmap& 
       }
     }
   }
-  throw PlannerError(srf_nav::ComputePathToPoseResult::NO_VALID_PATH, "Navfn: 길이 없다");
+  throw PlannerError(srf_nav::ComputePathToPoseResult::NO_VALID_PATH, std::string("Navfn: ") + srf_engine::i18n::english("srf-nav.result.no_way"));
 }
 
 }  // namespace srf_nav

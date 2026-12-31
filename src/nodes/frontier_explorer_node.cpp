@@ -230,7 +230,7 @@ srf_engine::msgs::String FrontierExplorerNode::execute(Handle& handle) {
         blacklist_.emplace_back(target.x, target.y);
       }
     } catch (const std::exception& error) {
-      logger().warn("FrontierExplorer: navigate_to_pose 실패: %s", error.what());
+      logger().warn("FrontierExplorer: navigate_to_pose failed: %s", error.what());
       ++failed;
       blacklist_.emplace_back(target.x, target.y);
       std::this_thread::sleep_for(std::chrono::milliseconds(500));

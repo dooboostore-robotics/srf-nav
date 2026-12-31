@@ -9,6 +9,7 @@
 
 #include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
+#include "srf_engine/util/i18n/text.hpp"
 #include "srf_nav/controllers/controller.hpp"
 
 namespace srf_nav {
@@ -22,7 +23,7 @@ BehaviorServerNode::BehaviorServerNode(srf_engine::Context& context, std::string
       max_lin_(declare_parameter<double>("max_lin", 0.1, [](double value) { return value > 0.0; })),
       simulate_ahead_time_(declare_parameter<double>("simulate_ahead_time", 2.0,
                                                      [](double value) { return value >= 0.0; })) {
-  switch_topic(cmd_vel_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "막혔을 때 돌기 · 물러나기가 로봇을 움직이지 않는다"});
+  switch_topic(cmd_vel_topic_.value(), {.parameter = "enable_cmd_vel", .warning = "a spin or a back-up when the way is blocked does not move the robot"});
   odom_subscription_ = subscribe<srf_engine::msgs::Odometry>(
       odom_topic_.value(), [this](const srf_engine::msgs::Odometry& odom) { on_odom(odom); }, srf_engine::QOS_SENSOR_DATA);
   spin_action_ = std::make_unique<
@@ -118,13 +119,13 @@ srf_nav::SpinResult BehaviorServerNode::execute_spin(SpinHandle& handle) {
   for (;;) {
     if (handle.is_cancel_requested()) {
       stop();
-      result.error_msg = "취소";
+      result.error_msg = srf_engine::i18n::english("srf-nav.result.canceled");
       return result;
     }
     if (now() - began >= handle.goal().time_allowance) {
       stop();
       result.error_code = srf_nav::SpinResult::TIMEOUT;
-      result.error_msg = std::to_string(handle.goal().time_allowance) + "초 안에 회전하지 못했다";
+      result.error_msg = srf_engine::i18n::english("srf-nav.result.not_turned_in_time") + (": " + std::to_string(handle.goal().time_allowance)) + " s";
       return result;
     }
     if (traveled >= target) {
@@ -134,7 +135,7 @@ srf_nav::SpinResult BehaviorServerNode::execute_spin(SpinHandle& handle) {
     if (collision_ahead(0.0, sign * max_ang_.value(), target - traveled)) {
       stop();
       result.error_code = srf_nav::SpinResult::COLLISION_AHEAD;
-      result.error_msg = "돌면 몸이 벽에 닿는다";
+      result.error_msg = srf_engine::i18n::english("srf-nav.result.spin_hits");
       return result;
     }
     publish_velocity(0.0, sign * max_ang_.value());
@@ -168,13 +169,13 @@ srf_nav::BackUpResult BehaviorServerNode::execute_backup(BackUpHandle& handle) {
   for (;;) {
     if (handle.is_cancel_requested()) {
       stop();
-      result.error_msg = "취소";
+      result.error_msg = srf_engine::i18n::english("srf-nav.result.canceled");
       return result;
     }
     if (now() - began >= handle.goal().time_allowance) {
       stop();
       result.error_code = srf_nav::BackUpResult::TIMEOUT;
-      result.error_msg = std::to_string(handle.goal().time_allowance) + "초 안에 후진하지 못했다";
+      result.error_msg = srf_engine::i18n::english("srf-nav.result.not_backed_up_in_time") + (": " + std::to_string(handle.goal().time_allowance)) + " s";
       return result;
     }
     if (traveled >= target) {
@@ -184,7 +185,7 @@ srf_nav::BackUpResult BehaviorServerNode::execute_backup(BackUpHandle& handle) {
     if (collision_ahead(-std::abs(handle.goal().backup_speed), 0.0, target - traveled)) {
       stop();
       result.error_code = srf_nav::BackUpResult::COLLISION;
-      result.error_msg = "물러나면 몸이 벽에 닿는다";
+      result.error_msg = srf_engine::i18n::english("srf-nav.result.back_up_hits");
       return result;
     }
     publish_velocity(-std::abs(handle.goal().backup_speed), 0.0);
@@ -210,7 +211,7 @@ srf_nav::WaitResult BehaviorServerNode::execute_wait(WaitHandle& handle) {
   while (now() - began < duration) {
     if (handle.is_cancel_requested()) {
       stop();
-      result.error_msg = "취소";
+      result.error_msg = srf_engine::i18n::english("srf-nav.result.canceled");
       return result;
     }
     srf_nav::WaitFeedback feedback;

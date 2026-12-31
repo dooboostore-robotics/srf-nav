@@ -5,6 +5,7 @@
 #include <optional>
 #include <queue>
 #include <utility>
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf_nav {
 
@@ -101,7 +102,7 @@ std::vector<std::pair<double, double>> ThetaStarPlanner::create_plan(const Costm
       }
     }
   }
-  throw PlannerError(srf_nav::ComputePathToPoseResult::NO_VALID_PATH, "ThetaStar: 길이 없다");
+  throw PlannerError(srf_nav::ComputePathToPoseResult::NO_VALID_PATH, std::string("ThetaStar: ") + srf_engine::i18n::english("srf-nav.result.no_way"));
 }
 
 }  // namespace srf_nav

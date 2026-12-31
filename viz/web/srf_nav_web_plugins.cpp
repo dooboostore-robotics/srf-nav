@@ -101,9 +101,9 @@ WebRpc::Goal goal_of(const std::shared_ptr<Handle>& handle) {
     if (end.status == GoalStatus::Accepted) return std::nullopt;
     const auto* result = std::any_cast<Result>(&end.result);
     if (end.status != GoalStatus::Canceled && (result == nullptr || result->error_code != Result::NONE))
-      throw std::runtime_error(result != nullptr && !result->error_msg.empty() ? result->error_msg : srf_viz::tr("srf-nav.common.goal_without_result"));
+      throw std::runtime_error(result != nullptr && !result->error_msg.empty() ? srf_viz::i18n::received(result->error_msg) : srf_viz::tr("srf-nav.common.goal_without_result"));
     srf_engine::Json json = srf_engine::Json::object();
-    json["message"] = result != nullptr ? result->error_msg : "";  // 가지 않았는데 실패도 아니다: 취소했다, 새 목표가 왔다
+    json["message"] = result != nullptr ? srf_viz::i18n::received(result->error_msg) : "";  // 가지 않았는데 실패도 아니다: 취소했다, 새 목표가 왔다
     return json;
   }};
 }
