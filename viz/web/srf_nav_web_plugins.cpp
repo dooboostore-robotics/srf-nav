@@ -1,8 +1,11 @@
 #include "srf_nav_web_plugins.hpp"
 
+#include <any>
+#include <chrono>
 #include <cmath>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -72,61 +75,70 @@ std::vector<srf_engine::msgs::PoseStamped> poses_from_json(const srf_engine::Jso
   return poses;
 }
 
+// 남은 거리를 화면에. bt_navigator 는 초에 100 번까지 말한다: 화면에는 5 번이면 된다
+template <class Feedback>
+auto distance_to(const WebRpc::Feedback& feedback) {
+  return [feedback, next = std::chrono::steady_clock::time_point{}](const Feedback& now) mutable {
+    const auto time = std::chrono::steady_clock::now();
+    if (time < next) return;
+    next = time + std::chrono::milliseconds(200);
+    srf_engine::Json json = srf_engine::Json::object();
+    json["distance_remaining"] = now.distance_remaining;
+    feedback(json);
+  };
+}
+
+// 받아들였는지와 끝. 안 됐으면 까닭을 던진다. 취소와 새 목표로 바뀐 것은 실패가 아니다
+template <class Result, class Handle>
+WebRpc::Goal goal_of(const std::shared_ptr<Handle>& handle) {
+  srf_engine::Json answer = srf_engine::Json::object();
+  answer["accepted"] = handle->accepted();
+  if (!handle->accepted()) return {answer, {}};
+  answer["goal_id"] = handle->goal_id();
+  return {answer, [handle]() -> std::optional<srf_engine::Json> {
+    using srf_engine::GoalStatus;
+    const auto end = handle->result(0.0);
+    if (end.status == GoalStatus::Accepted) return std::nullopt;
+    const auto* result = std::any_cast<Result>(&end.result);
+    if (end.status != GoalStatus::Canceled && (result == nullptr || result->error_code != Result::NONE))
+      throw std::runtime_error(result != nullptr && !result->error_msg.empty() ? result->error_msg : srf_viz::tr("srf-nav.common.goal_without_result"));
+    srf_engine::Json json = srf_engine::Json::object();
+    json["message"] = result != nullptr ? result->error_msg : "";  // 가지 않았는데 실패도 아니다: 취소했다, 새 목표가 왔다
+    return json;
+  }};
+}
+
+WebRpc::Goal no_waypoints() {
+  srf_engine::Json answer = srf_engine::Json::object();
+  answer["accepted"] = false;
+  answer["error"] = srf_viz::tr("srf-nav.common.no_waypoints");
+  return {answer, {}};
+}
+
 // nav/*: the nav2 actions (moved from srf-viz's core RPCs; same names and parameters).
 void add_navigation_rpc(WebRpc& rpc, srf_engine::Context& context) {
   auto nav = std::make_shared<NavState>(context);
 
-  rpc.add("nav/navigate_to_pose", [nav, &context](const srf_engine::Json& params, const WebRpc::Notify&) {
-    const std::string frame = params["frame"].as_string("map");
-    const auto pose = pose_from_json(params, context.now(), frame);
-    const auto goal = nav->navigate->send_goal(NavigateToPoseGoal{pose, ""});  // 가던 목표 (경유점 포함) 는 bt_navigator 가 새것으로 바꾼다
-    srf_engine::Json result = srf_engine::Json::object();
-    result["accepted"] = goal->accepted();
-    if (goal->accepted()) result["goal_id"] = goal->goal_id();
-    return result;
+  rpc.add_action("nav/navigate_to_pose", [nav, &context](const srf_engine::Json& params, const WebRpc::Feedback& feedback) {
+    const auto pose = pose_from_json(params, context.now(), params["frame"].as_string("map"));
+    return goal_of<NavigateToPoseResult>(nav->navigate->send_goal(NavigateToPoseGoal{pose, ""}, distance_to<NavigateToPoseFeedback>(feedback)));  // 가던 목표 (경유점 포함) 는 bt_navigator 가 새것으로 바꾼다
   });
 
-  rpc.add("nav/compute_path_to_pose", [nav, &context](const srf_engine::Json& params,
-                                                      const WebRpc::Notify&) {
-    const std::string frame = params["frame"].as_string("map");
-    const auto pose = pose_from_json(params, context.now(), frame);
-    const auto handle = nav->path->send_goal(
-        ComputePathToPoseGoal{pose, {}, "", false});
-    srf_engine::Json result = srf_engine::Json::object();
-    result["accepted"] = handle->accepted();
-    return result;
+  rpc.add_action("nav/compute_path_to_pose", [nav, &context](const srf_engine::Json& params, const WebRpc::Feedback&) {
+    const auto pose = pose_from_json(params, context.now(), params["frame"].as_string("map"));
+    return goal_of<ComputePathToPoseResult>(nav->path->send_goal(ComputePathToPoseGoal{pose, {}, "", false}));
   });
 
-  rpc.add("nav/navigate_through_poses", [nav, &context](const srf_engine::Json& params,
-                                                        const WebRpc::Notify&) {
-    const std::string frame = params["frame"].as_string("map");
-    const auto poses = poses_from_json(params, context.now(), frame);
-    srf_engine::Json result = srf_engine::Json::object();
-    if (poses.empty()) {
-      result["accepted"] = false;
-      result["error"] = srf_viz::tr("srf-nav.common.no_waypoints");
-      return result;
-    }
-    const auto goal = nav->through->send_goal(NavigateThroughPosesGoal{poses, ""});
-    result["accepted"] = goal->accepted();
-    if (goal->accepted()) result["goal_id"] = goal->goal_id();
-    return result;
+  rpc.add_action("nav/navigate_through_poses", [nav, &context](const srf_engine::Json& params, const WebRpc::Feedback& feedback) {
+    const auto poses = poses_from_json(params, context.now(), params["frame"].as_string("map"));
+    if (poses.empty()) return no_waypoints();
+    return goal_of<NavigateThroughPosesResult>(nav->through->send_goal(NavigateThroughPosesGoal{poses, ""}, distance_to<NavigateThroughPosesFeedback>(feedback)));
   });
 
-  rpc.add("nav/compute_path_through_poses", [nav, &context](const srf_engine::Json& params,
-                                                            const WebRpc::Notify&) {
-    const std::string frame = params["frame"].as_string("map");
-    const auto poses = poses_from_json(params, context.now(), frame);
-    srf_engine::Json result = srf_engine::Json::object();
-    if (poses.empty()) {
-      result["accepted"] = false;
-      result["error"] = srf_viz::tr("srf-nav.common.no_waypoints");
-      return result;
-    }
-    const auto handle = nav->path_through->send_goal(
-        ComputePathThroughPosesGoal{poses, {}, "", false});
-    result["accepted"] = handle->accepted();
-    return result;
+  rpc.add_action("nav/compute_path_through_poses", [nav, &context](const srf_engine::Json& params, const WebRpc::Feedback&) {
+    const auto poses = poses_from_json(params, context.now(), params["frame"].as_string("map"));
+    if (poses.empty()) return no_waypoints();
+    return goal_of<ComputePathThroughPosesResult>(nav->path_through->send_goal(ComputePathThroughPosesGoal{poses, {}, "", false}));
   });
 
   // 요청의 app (대상 로봇) 의 이동 목표를 모두 — 누가 보냈든 정지 버튼이면 선다

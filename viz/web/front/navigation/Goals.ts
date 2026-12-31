@@ -1,6 +1,6 @@
 import { InitialPose } from 'srf-map';
 import { t, tr } from 'srf-viz/i18n';
-import type { NavigationHost, Point, Waypoint } from './NavigationHost.ts';
+import type { GoalAction, NavigationHost, Point, Waypoint } from './NavigationHost.ts';
 import type { Mode } from './NavigationPanel.ts';
 
 /** z 는 3D 탭에서 찍은 목표만 (없거나 0 = 지금 높이 그대로). draft = 놓아 두고 아직 안 보냈다 */
@@ -19,8 +19,10 @@ export class Goals {
   /** 3D 탭에서 끌고 있는 목표 */
   held: Goal & { z: number; kind: 'z' | 'yaw' | 'xy' } | null = null;
   private sentAt = -Infinity;
+  private sent = 0;  // 보낸 이동 목표의 수. 그 뒤에 멈췄거나 다른 로봇을 골라도 는다
 
-  constructor(private readonly host: NavigationHost, private readonly changed: () => void) {}
+  /** told: 여기서 보낸 목표가 얼마나 남았나 (m, null = 끝났다), 왜 안 됐나, 연결이 끊겨 끝을 모른다 (로봇은 계속 갈 수 있다) */
+  constructor(private readonly host: NavigationHost, private readonly changed: () => void, private readonly told: { left(distance: number | null): void; failed(why: string): void; lost(): void }) {}
 
   /** 켜 둔 것을 다시 고르면 끈다 */
   toggle(next: Mode) {
@@ -38,6 +40,8 @@ export class Goals {
   drop() {
     this.waypoints = [];
     this.last = this.held = this.pressed = null;
+    this.sent++;
+    this.told.left(null);
     this.choose('');
   }
 
@@ -80,8 +84,7 @@ export class Goals {
   /** 거절되면 까닭을 던진다 */
   async sendWaypoints(preview: boolean) {
     this.host.noteReferenceOnly(t('srf-nav.navigation.waypoints_3'));
-    const { accepted, error } = await this.host.rpc(preview ? 'nav/compute_path_through_poses' : 'nav/navigate_through_poses', { poses: this.waypoints.map(({ x, y, yaw }) => ({ x, y, yaw })) });
-    if (!accepted) throw new Error(error || tr('srf-nav.navigation.goal_rejected'));
+    await this.ask(preview ? 'nav/compute_path_through_poses' : 'nav/navigate_through_poses', { poses: this.waypoints.map(({ x, y, yaw }) => ({ x, y, yaw })) }, preview);
   }
   clearWaypoints() {
     this.waypoints = [];
@@ -90,9 +93,23 @@ export class Goals {
 
   /** 대상 모두에게: 로봇마다 그 로봇의 이동 목표를 모두 (다른 패널 · App 이 보낸 것까지) */
   async cancel() {
-    const { host } = this, replies = await host.rpcTargets<{ canceled?: boolean }>('nav/cancel'), failed = replies.filter((reply) => reply.error);
+    const { host } = this, replies = await host.cancelTargets<{ canceled?: boolean }>('nav/cancel'), failed = replies.filter((reply) => reply.error);
     if (failed.length) host.toast(t('srf-nav.navigation.cancel_failed', t((tr) => failed.map((reply) => `${host.appLabel(reply.origin) || tr('srf-nav.common.robot')} ${reply.error!.message}`).join(' · '))));
     return { ok: !failed.length, canceled: replies.some((reply) => reply.value?.canceled) };
+  }
+
+  /** 목표 하나를 보내고 끝까지 듣는다. 거절되면 까닭을 던진다 */
+  private async ask(action: GoalAction, goal: object, preview: boolean) {
+    const mine = preview ? this.sent : ++this.sent, isLast = () => mine === this.sent;  // 옛 목표의 소식은 버린다
+    this.told.left(null);
+    const { accepted, error, result } = await this.host.sendGoal(action, goal, { feedback: ({ distance_remaining: left }) => { if (isLast()) this.told.left(left); } });
+    if (!accepted) throw new Error(error || tr('srf-nav.navigation.goal_rejected'));
+    result.then(() => null, (failure: Error) => failure).then((failure) => {
+      if (!isLast()) return;
+      if (!preview) this.told.left(null);
+      if (failure?.name === 'Disconnected') this.told.lost();
+      else if (failure) this.told.failed(failure.message);
+    });
   }
 
   private async send({ x, y, yaw, preview = false, z = 0 }: Goal) {
@@ -100,8 +117,7 @@ export class Goals {
     this.last = { x, y, yaw, preview, z };
     host.noteReferenceOnly(preview ? t('srf-nav.navigation.preview_path') : t('srf-nav.navigation.goal'));
     try {
-      const { accepted, error } = await host.rpc(preview ? 'nav/compute_path_to_pose' : 'nav/navigate_to_pose', { x, y, yaw, z });
-      if (!accepted) throw new Error(error || tr('srf-nav.navigation.goal_rejected'));
+      await this.ask(preview ? 'nav/compute_path_to_pose' : 'nav/navigate_to_pose', { x, y, yaw, z }, preview);
     } catch (error) {
       host.toast(`navigation: ${(error as Error).message}`);
     }

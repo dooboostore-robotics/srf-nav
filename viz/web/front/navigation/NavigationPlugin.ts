@@ -34,7 +34,7 @@ export class NavigationPlugin implements SrfViz.PluginDefinition {
   constructor(private readonly host: NavigationHost) {
     const { window } = host, images = new CostmapImages(window.document);
     this.panel = window.document.createElement(defineNavigationPanel(window)) as NavigationPanel;
-    this.goals = new Goals(host, () => this.show());
+    this.goals = new Goals(host, () => this.show(), { left: (distance) => this.panel.showLeft(distance), failed: (why) => this.panel.showStatus(`navigation: ${why}`, 'bad'), lost: () => this.panel.showStatus(t('srf-nav.navigation.connection_lost'), 'warn') });
     this.settings = new CostmapSettings(host);
     this.api = { costmapCanvas: images.of };
     const drawing = new GoalDrawing(host, this.goals), mapTool = new MapGoalTool(this.goals);

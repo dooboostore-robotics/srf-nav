@@ -1,5 +1,6 @@
 # The texts people read, in English. A translation is a file next to this one, named by its language (ko.yaml), that extends it
 translation:
+  "srf-nav.common.goal_without_result": "The goal ended without a result"
   "srf-nav.common.map_editor": "Map editor"
   "srf-nav.common.navigation": "Navigation"
   "srf-nav.common.no_waypoints": "No waypoints"
@@ -76,6 +77,7 @@ translation:
   "srf-nav.navigation.click_to_change_it": "Click to change it"
   "srf-nav.navigation.compute_path_through_poses_rejected": "compute_path_through_poses rejected the goal"
   "srf-nav.navigation.compute_path_to_pose_rejected": "compute_path_to_pose rejected the goal"
+  "srf-nav.navigation.connection_lost": "The connection was lost: how the goal ended is not known, the robot may still be driving"
   "srf-nav.navigation.controller": "Driving controller"
   "srf-nav.navigation.costmap_changed": "costmap changed"
   "srf-nav.navigation.costmap_not_changed": "costmap not changed: %1"
@@ -94,6 +96,7 @@ translation:
   "srf-nav.navigation.initial_position": "Initial position"
   "srf-nav.navigation.initial_position_2": "Initial position: %s"
   "srf-nav.navigation.initialpose_estimate": "Initialpose Estimate"
+  "srf-nav.navigation.left_to_the_goal": "%s m left to the goal"
   "srf-nav.navigation.load_a_map_first_localization": "Load a map first (localization). Initialpose Estimate does nothing while idle"
   "srf-nav.navigation.load_a_map_first_localization_2": "Load a map first (localization)"
   "srf-nav.navigation.local_costmap": "Local costmap"

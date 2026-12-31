@@ -1,5 +1,6 @@
 extends: ./default.yaml
 translation:
+  "srf-nav.common.goal_without_result": "목표가 결과 없이 끝났다"
   "srf-nav.common.map_editor": "지도 편집"
   "srf-nav.common.navigation": "주행"
   "srf-nav.common.no_waypoints": "경유점이 없다"
@@ -76,6 +77,7 @@ translation:
   "srf-nav.navigation.click_to_change_it": "클릭해서 고치기"
   "srf-nav.navigation.compute_path_through_poses_rejected": "compute_path_through_poses가 목표를 거부했다"
   "srf-nav.navigation.compute_path_to_pose_rejected": "compute_path_to_pose가 목표를 거부했다"
+  "srf-nav.navigation.connection_lost": "연결이 끊겨 목표가 어떻게 끝났는지 모른다. 로봇은 계속 가고 있을 수 있다"
   "srf-nav.navigation.controller": "주행 제어기"
   "srf-nav.navigation.costmap_changed": "costmap을 바꿨다"
   "srf-nav.navigation.costmap_not_changed": "costmap을 바꾸지 못했다: %1"
@@ -94,6 +96,7 @@ translation:
   "srf-nav.navigation.initial_position": "초기 위치"
   "srf-nav.navigation.initial_position_2": "초기 위치: %s"
   "srf-nav.navigation.initialpose_estimate": "초기 위치 추정"
+  "srf-nav.navigation.left_to_the_goal": "목표까지 %s m"
   "srf-nav.navigation.load_a_map_first_localization": "지도를 먼저 불러오세요 (localization). idle에서는 초기 위치 추정이 듣지 않는다"
   "srf-nav.navigation.load_a_map_first_localization_2": "지도를 먼저 불러오세요 (localization)"
   "srf-nav.navigation.local_costmap": "지역 costmap"

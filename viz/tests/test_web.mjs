@@ -20,11 +20,13 @@ const PAGE = async () => {
     if (method === 'nav/navigate_to_pose') poses.push(params);
     return { accepted: true, canceled: true };
   };
+  const goals = [];  // {feedback, end}: of the goals that went out
+  const sendGoal = async (action, goal, { feedback }) => { const answer = await rpc(action, goal); return { ...answer, result: new Promise((ok, no) => goals.push({ feedback, end: (why, name = 'Error') => (why ? no(Object.assign(new Error(why), { name })) : ok({ message: '' })) })) }; };
   document.body.append(body);
   const references = told();
   const host = {
     window, references, targetChanges: told(), onTopic: (name, callback) => { (topics[name] ??= []).push(callback); }, addMapTool: (tool) => tools2.push(tool), add3dTool: (tool) => tools3.push(tool),
-    rpc, rpcTargets: async (method) => [{ origin: star, value: await rpc(method) }], reference: () => star, targets: () => [star], appLabel: (origin) => origin,
+    rpc, sendGoal, cancelTargets: async (method) => [{ origin: star, value: await rpc(method) }], reference: () => star, targets: () => [star], appLabel: (origin) => origin,
     lookup: () => ({ z: 0 }), frameTransform: () => ({ x: 0, y: 0, yaw: 0 }), transformPoint: (_, x, y) => ({ x, y }), latest() {}, noteReferenceOnly() {}, toast() {}, addOverlay() {}, getParameters: async () => ({}),
     sendBinary: (topic) => sent.push([topic, star]), Writer: class { f64() {} str() {} result() { return []; } },
   };
@@ -76,7 +78,7 @@ const PAGE = async () => {
     'sent, then dragged and cancelled': () => { enter(); grab().cancel(); },
     'placed and cancelled': () => { click('cancel_stop'); click('go'); const one = tool(tools3); one.down(at(300, 400), {}); one.move(at(400, 400)); one.cancel(); },
   };
-  const goals = {};
+  const placed = {};
   for (const [name, drag] of Object.entries(drags)) {
     click('cancel_stop');
     await wait(650);
@@ -88,7 +90,7 @@ const PAGE = async () => {
     const early = poses.length;
     enter();
     await wait(20);
-    goals[name] = [early, ...poses.map(({ x, y, z, yaw }) => [x, y, z, yaw].map((value) => Math.round(value * 1000) / 1000).join(' '))];
+    placed[name] = [early, ...poses.map(({ x, y, z, yaw }) => [x, y, z, yaw].map((value) => Math.round(value * 1000) / 1000).join(' '))];
   }
   const said = [];
   for (early of ['', 'canceled']) {
@@ -96,10 +98,44 @@ const PAGE = async () => {
     await wait(20);
     said.push(['srf-nav.navigation.cancel_requested', 'canceled'].filter((text) => body.innerText.split('\n').some((line) => line.trim() === text)));
   }
-  return { got, goals, said };
+  // how far it is, and why it failed: of the last goal only, and not after a stop or for another robot
+  const news = [], look = (name) => news.push([name, body.querySelector('.left').hidden ? '' : body.querySelector('.left').textContent, body.querySelector('.goal').textContent]);
+  const drive = async () => { choose('A'); await wait(650); click('go'); press2(); await wait(20); return goals.at(-1); };
+  let goal = await drive();
+  goal.feedback({ distance_remaining: 3.21 });
+  look('on its way');
+  goal.end('the goal is in a wall');
+  await wait(20);
+  look('failed');
+  const old = await drive();
+  goal = await drive();
+  old.feedback({ distance_remaining: 9 });
+  old.end('replaced');
+  await wait(20);
+  look('the one before is no news');
+  goal.feedback({ distance_remaining: 1 });
+  goal.end();
+  await wait(20);
+  look('there');
+  goal = await drive();
+  goal.feedback({ distance_remaining: 1 });
+  goal.end('websocket closed', 'Disconnected');  // it has not failed: the robot goes on
+  await wait(20);
+  look('the connection was lost');
+  for (const [name, leave] of [['stopped', () => click('cancel_stop')], ['another robot', () => choose('B')]]) {
+    goal = await drive();
+    goal.feedback({ distance_remaining: 2 });
+    leave();
+    await wait(20);
+    goal.feedback({ distance_remaining: 1.5 });
+    goal.end('late');
+    await wait(20);
+    look(name);
+  }
+  return { got, goals: placed, said, news };
 };
 const page = await playPage({ '/srf_nav.js': nav, '/srf_map.js': map + '/artifacts/viz/web/srf_map.js' });
-const { got, goals, said } = await page.evaluate('(' + PAGE + ')()');
+const { got, goals, said, news } = await page.evaluate('(' + PAGE + ')()');
 await page.close();
 const go = 'nav/navigate_to_pose A', stop = 'nav/cancel A';
 assert.deepEqual(got, {
@@ -129,4 +165,13 @@ assert.deepEqual(goals, {
   'placed and cancelled': [0],
 });
 assert.deepEqual(said, [['srf-nav.navigation.cancel_requested'], ['canceled']]);  // the answer does not cover what goal_status said
+assert.deepEqual(news, [
+  ['on its way', 'srf-nav.navigation.left_to_the_goal', '-'],
+  ['failed', '', 'navigation: the goal is in a wall'],
+  ['the one before is no news', '', '-'],
+  ['there', '', '-'],
+  ['the connection was lost', '', 'srf-nav.navigation.connection_lost'],
+  ['stopped', '', 'canceled'],
+  ['another robot', '', '-'],
+]);
 console.log('ok');

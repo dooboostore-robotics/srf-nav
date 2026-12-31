@@ -37,6 +37,8 @@ export interface NavigationPanel extends HTMLElement {
   applyCostmap(values: CostmapValues): void;
   show(state: State): void;
   showStatus(...status: Level): void;
+  /** how far it is to the goal that was sent from here, in m. null: nothing is on its way */
+  showLeft(distance: number | null): void;
   /** one line for each target. Empty: there is only one */
   showTargets(lines: string[]): void;
   /** what the nodes have. A value that the user changed stays */
@@ -66,6 +68,7 @@ export default (w: Window) => {
     private changed = new Set<string>();
     private applied = '';
     @query('.goal') private goal!: HTMLElement | null;
+    @query('.left') private left!: HTMLElement;
     @query('.targets') private targets!: HTMLElement;
     @query('.choices') private choiceBox!: HTMLElement;
     @query('.hint') private hint!: HTMLElement;
@@ -83,12 +86,14 @@ export default (w: Window) => {
       return `
         <style>
           srf-nav-navigation, srf-nav-navigation .choices { display: contents; }
+          srf-nav-navigation .left { font-size: 11px; margin: 2px 0 6px; }
           srf-nav-navigation .targets { font-size: 11px; white-space: pre; margin: 2px 0 6px; }
           srf-nav-navigation .hint { font-size: 11px; line-height: 1.4; }
           srf-nav-navigation .heading { margin: 14px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-weight: 600; }
           srf-nav-navigation .count { font-size: 11px; margin-top: 6px; }
         </style>
         <div class="field"><label>${t('srf-nav.navigation.goal_2')}</label><div class="value goal">-</div></div>
+        <div class="muted left" hidden></div>
         <div class="muted targets" hidden></div>
         <div class="choices"></div>
         <div class="muted hint"></div>
@@ -124,6 +129,12 @@ export default (w: Window) => {
     showStatus(...status: Level) {
       this.status = status;
       this.draw();
+    }
+
+    showLeft(distance: number | null) {
+      if (!this.goal) return;
+      this.left.hidden = distance === null;
+      if (distance !== null) say(this.left, t('srf-nav.navigation.left_to_the_goal', distance.toFixed(1)));
     }
 
     showTargets(lines: string[]) {
