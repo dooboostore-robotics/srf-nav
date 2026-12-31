@@ -1,19 +1,16 @@
 // 웹 Navigation 패널 (artifacts/viz/web/srf_nav.js) 을 진짜 Chrome 에서, host 만 흉내 내어: 정지했거나 다른 로봇을 고른 뒤에 앞에 고르던 것이 로봇을 움직이지 않는다.
 //   node test_web.mjs <srf-viz 폴더> <srf-map 폴더> [srf_nav.js]
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const viz = resolve(process.argv[2]), map = resolve(process.argv[3]);
 const nav = process.argv[4] ?? fileURLToPath(new URL('../../artifacts/viz/web/srf_nav.js', import.meta.url));
-const { hasChrome, open } = await import(viz + '/tests/web/browser.mjs');
-if (!hasChrome()) { console.log('no Chrome: skipped'); process.exit(0); }
+const { playPage } = await import(viz + '/tests/web/play_page.mjs');
 
 // 브라우저 안에서 돈다. sent = 로봇에게 나간 것 [무엇, ★]
 const PAGE = async () => {
-  const sent = [], topics = {}, tools2 = [], tools3 = [], body = document.createElement('div'), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const sent = [], topics = {}, tools2 = [], tools3 = [], body = document.createElement('div');
   let star = 'A';
   const rpc = async (method) => {
     if (method === 'nav/list_plugins') return { loaded: [], available: [] };
@@ -21,11 +18,6 @@ const PAGE = async () => {
     return { accepted: true, canceled: true };
   };
   document.body.append(body);
-  const words = (what) => (typeof what === 'function' ? what(words) : String(what)), app = document.createElement('div');  // 글 파일이 없는 쪽: 글 대신 키가 보인다
-  app.id = 'app';
-  app.simpleApplication = { sim: () => ({ t: words, tr: words, say: (node, text, shown = 'textContent') => { node[shown] = words(text); return node; } }) };
-  document.body.append(app);
-  const told = () => { const all = new Set(); return { subscribe: (one) => { all.add(one); return { unsubscribe: () => all.delete(one) }; }, next: (value) => { for (const one of all) one(value); } }; };
   const references = told();
   const host = {
     window, references, targetChanges: told(), onTopic: (name, callback) => { (topics[name] ??= []).push(callback); }, addMapTool: (tool) => tools2.push(tool), add3dTool: (tool) => tools3.push(tool),
@@ -41,7 +33,7 @@ const PAGE = async () => {
   const tool = (tools) => tools.find((one) => one.active());
   const press2 = (up = true) => { const at = tool(tools2); at?.down({ x: 1, y: 2 }); if (up) at?.up(); return at; };
   const press3 = () => { const at = { x: 0, y: 0, onPlane: () => ({ x: 3, y: 4 }) }, one = tool(tools3); one.down(at, {}); one.up(at); };
-  const choose = (name) => { star = name; dispatchEvent(new Event('app-reference')); references.next(name); for (const told of topics.slam_status) told({ data: 'localization' }, name); };
+  const choose = (name) => { star = name; references.next(name); for (const told of topics.slam_status) told({ data: 'localization' }, name); };
   const steps = {
     'Enter on the stop button': () => { click('go'); press3(); const stop = button('cancel_stop'); stop.focus(); if (stop.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))) stop.click(); },
     'Enter with nothing focused sends the placed goal': () => { document.activeElement.blur(); click('go'); press3(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); },
@@ -69,17 +61,9 @@ const PAGE = async () => {
   }
   return got;
 };
-const files = { '/t.html': '<!doctype html><body>', '/srf_nav.js': nav, '/srf_map.js': map + '/artifacts/viz/web/srf_map.js' };
-const server = createServer(async (request, response) => {
-  const path = request.url.split('?')[0], html = path.endsWith('.html');
-  const text = html ? files[path] : await readFile(files[path] ?? viz + '/artifacts/web' + path).catch(() => null);
-  response.writeHead(text === null ? 404 : 200, { 'content-type': html ? 'text/html' : 'text/javascript' }).end(text);
-}).listen(0, '127.0.0.1');
-await new Promise((ok) => server.once('listening', ok));
-const page = await open('http://127.0.0.1:' + server.address().port + '/t.html');
+const page = await playPage({ '/srf_nav.js': nav, '/srf_map.js': map + '/artifacts/viz/web/srf_map.js' });
 const got = await page.evaluate('(' + PAGE + ')()');
 await page.close();
-server.close();
 const go = 'nav/navigate_to_pose A', stop = 'nav/cancel A';
 assert.deepEqual(got, {
   'Enter on the stop button': [stop],
@@ -97,4 +81,3 @@ assert.deepEqual(got, {
   'waypoints go to the robot they were set for': ['nav/navigate_through_poses A'],
 });
 console.log('ok');
-process.exit(0);
