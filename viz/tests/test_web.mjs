@@ -13,7 +13,7 @@ const PAGE = async () => {
   const sent = [], topics = {}, tools2 = [], tools3 = [], body = document.createElement('div');
   let star = 'A', early = '';  // early: the goal_status that comes before the answer of the cancel
   const poses = [];  // the goals that went out
-  const rpc = async (method, params) => {
+  const callService = async (method, params) => {
     if (method === 'nav/list_plugins') return { loaded: [], available: [] };
     sent.push([method, star]);
     if (method === 'nav/cancel') for (const told of early ? topics.goal_status : []) told({ data: early }, star);
@@ -21,14 +21,14 @@ const PAGE = async () => {
     return { accepted: true, canceled: true };
   };
   const goals = [];  // {feedback, end}: of the goals that went out
-  const sendGoal = async (action, goal, { feedback }) => { const answer = await rpc(action, goal); return { ...answer, result: new Promise((ok, no) => goals.push({ feedback, end: (why, name = 'Error') => (why ? no(Object.assign(new Error(why), { name })) : ok({ message: '' })) })) }; };
+  const sendGoal = async (action, goal, { feedback }) => { const answer = await callService(action, goal); return { ...answer, result: new Promise((ok, no) => goals.push({ feedback, end: (why, name = 'Error') => (why ? no(Object.assign(new Error(why), { name })) : ok({ message: '' })) })) }; };
   document.body.append(body);
   const references = told();
   const host = {
-    window, references, targetChanges: told(), onTopic: (name, callback) => { (topics[name] ??= []).push(callback); }, addMapTool: (tool) => tools2.push(tool), add3dTool: (tool) => tools3.push(tool),
-    rpc, sendGoal, cancelTargets: async (method) => [{ origin: star, value: await rpc(method) }], reference: () => star, targets: () => [star], appLabel: (origin) => origin,
+    window, references, targetChanges: told(), subscribe: (name, callback) => { (topics[name] ??= []).push(callback); }, addMapTool: (tool) => tools2.push(tool), add3dTool: (tool) => tools3.push(tool),
+    callService, sendGoal, cancelGoalToTargets: async (method) => [{ origin: star, value: await callService(method) }], reference: () => star, targets: () => [star], appLabel: (origin) => origin,
     lookup: () => ({ z: 0 }), frameTransform: () => ({ x: 0, y: 0, yaw: 0 }), transformPoint: (_, x, y) => ({ x, y }), latest() {}, noteReferenceOnly() {}, toast() {}, addOverlay() {}, getParameters: async () => ({}),
-    sendBinary: (topic) => sent.push([topic, star]), Writer: class { f64() {} str() {} result() { return []; } },
+    publish: (topic) => sent.push([topic, star]), Writer: class { f64() {} str() {} result() { return []; } },
   };
   const { menu, overlays } = (await import('/srf_nav.js')).default.navigation(host), { factory: panel } = menu;
   body.append(panel);

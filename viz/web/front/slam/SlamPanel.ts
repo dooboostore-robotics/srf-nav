@@ -9,7 +9,7 @@ type Config = Parameters<typeof drawSlamConfig>[1];
 type Level = [text: Said, level?: 'ok' | 'warn' | 'bad' | ''];
 
 export interface SlamPanel extends HTMLElement {
-  /** the same rpc to every target. Fails with what the Apps answered */
+  /** the same service call to every target. Fails with what the Apps answered */
   toTargets<T>(method: string, params: object, ok: (value: T) => boolean | undefined): Promise<unknown>;
   /** slam_status */
   showMode(mode: string): void;

@@ -25,6 +25,6 @@ export class CostmapOverlay implements SrfViz.Overlay {
     this.label = this.tool = t(`srf-nav.navigation.${key}`);
     this.draw2d = () => host.draw.grid2d(topic, images.of, alpha2d);
     this.draw3d = (context, info) => { host.draw.grid3d(topic, images.of, alpha3d); voxels.draw(context, info); };
-    host.onTopic(`${topic}_voxels`, () => {}, { kind: 21, qos: 'latched' });  // 로봇이 낼 때만 온다 (voxel_layer)
+    host.subscribe(`${topic}_voxels`, () => {}, { kind: 21, qos: 'latched' });  // 로봇이 낼 때만 온다 (voxel_layer)
   }
 }

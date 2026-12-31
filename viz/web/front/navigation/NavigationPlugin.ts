@@ -90,8 +90,8 @@ export class NavigationPlugin implements SrfViz.PluginDefinition {
   private listen() {
     const { host, panel } = this;
     new TargetLines(host, 'goal_status', '-', (lines) => panel.showTargets(lines));
-    host.onTopic('slam_status', ({ data }) => { this.slamMode = String(data || 'idle'); this.show(); });
-    host.onTopic('goal_status', ({ data }) => {
+    host.subscribe('slam_status', ({ data }) => { this.slamMode = String(data || 'idle'); this.show(); });
+    host.subscribe('goal_status', ({ data }) => {
       this.heard++;
       const text = data || '-';
       panel.showStatus(text, /fail|error|abort|cancel/i.test(text) ? 'bad' : /succeed|reached|done|preview/i.test(text) ? 'ok' : 'warn');

@@ -93,7 +93,7 @@ export class Goals {
 
   /** 대상 모두에게: 로봇마다 그 로봇의 이동 목표를 모두 (다른 패널 · App 이 보낸 것까지) */
   async cancel() {
-    const { host } = this, replies = await host.cancelTargets<{ canceled?: boolean }>('nav/cancel'), failed = replies.filter((reply) => reply.error);
+    const { host } = this, replies = await host.cancelGoalToTargets<{ canceled?: boolean }>('nav/cancel'), failed = replies.filter((reply) => reply.error);
     if (failed.length) host.toast(t('srf-nav.navigation.cancel_failed', t((tr) => failed.map((reply) => `${host.appLabel(reply.origin) || tr('srf-nav.common.robot')} ${reply.error!.message}`).join(' · '))));
     return { ok: !failed.length, canceled: replies.some((reply) => reply.value?.canceled) };
   }

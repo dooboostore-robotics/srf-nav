@@ -36,7 +36,7 @@ export class MapEditorPlugin implements SrfViz.PluginDefinition {
     panel.undo = () => { this.map?.undo(); picture.draw(); };
     panel.zoom = (factor) => picture.zoomBy(factor);
     panel.fit = () => picture.fit();
-    host.onTopic('map_list', ({ data }) => panel.showMaps(this.namesOf(data)));
+    host.subscribe('map_list', ({ data }) => panel.showMaps(this.namesOf(data)));
   }
 
   /** map_list = [{name, origin, id}, ...] */

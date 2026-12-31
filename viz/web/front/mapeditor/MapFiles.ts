@@ -10,7 +10,7 @@ export class MapFiles {
   constructor(private readonly host: MapEditorHost) {}
 
   async open(name: string) {
-    const image = (offset: number) => this.host.rpc('map/image', { name, offset, length: CHUNK });
+    const image = (offset: number) => this.host.callService('map/image', { name, offset, length: CHUNK });
     let first: Awaited<ReturnType<typeof image>> | null = null, got = 0;
     let bytes = new Uint8Array();
     while (!first || got < bytes.length) {
@@ -30,13 +30,13 @@ export class MapFiles {
     const bytes = map.pgm.bytes();
     let reply: Done = { ok: false, message: '' };
     for (let offset = 0; offset < bytes.length; offset += CHUNK) {
-      reply = await this.host.rpc('map/image_put', { name, from: overwrite ? '' : map.name, offset, total: bytes.length, yaml: map.yaml, start: map.startChanged ? map.start : undefined, pgm: this.toBase64(bytes.subarray(offset, offset + CHUNK)) });
+      reply = await this.host.callService('map/image_put', { name, from: overwrite ? '' : map.name, offset, total: bytes.length, yaml: map.yaml, start: map.startChanged ? map.start : undefined, pgm: this.toBase64(bytes.subarray(offset, offset + CHUNK)) });
       if (!reply.ok) break;
     }
     return reply;
   }
 
-  erase(name: string) { return this.host.rpc('map/delete', { name }); }
+  erase(name: string) { return this.host.callService('map/delete', { name }); }
 
   private toBase64(bytes: Uint8Array) { return this.host.window.btoa(String.fromCharCode(...bytes)); }
 }

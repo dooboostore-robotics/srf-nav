@@ -35,7 +35,7 @@ export class ServerPluginChoice {
   private async read() {
     const mine = ++this.turn;
     let answer: ServerPlugins = {}, problem = '';
-    try { answer = await this.host.rpc('nav/list_plugins', { node: this.node }); } catch (error) { problem = (error as Error).message; }
+    try { answer = await this.host.callService('nav/list_plugins', { node: this.node }); } catch (error) { problem = (error as Error).message; }
     if (mine !== this.turn) return;
     const { loaded = [], available = [], current } = answer, value = current ?? loaded[0]?.id ?? '';
     const options = [
@@ -50,7 +50,7 @@ export class ServerPluginChoice {
     ++this.turn;
     this.host.noteReferenceOnly(this.label);
     try {
-      const { ok, error } = await this.host.rpc('nav/set_plugin', { node: this.node, plugin });
+      const { ok, error } = await this.host.callService('nav/set_plugin', { node: this.node, plugin });
       if (!ok) throw new Error(error);
     } catch (error) {
       this.host.toast(t('srf-nav.navigation.not_switched', (error as Error).message));
