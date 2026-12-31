@@ -4,7 +4,6 @@
 #include <cmath>
 #include <thread>
 
-#include "core/nav_actions.hpp"
 #include "core/navigation_model.hpp"
 #include "tui/navigation_plugin.hpp"
 #include "srf_engine/action/action_client.hpp"
@@ -14,7 +13,6 @@
 #include "srf_engine/node.hpp"
 #include "srf_nav/msgs.hpp"
 #include "srf_viz/core/map/layers/grid_layer.hpp"
-#include "srf_viz/core/store.hpp"
 #include "srf_viz/tui/app.hpp"
 #include "srf_viz/tui/menus/action_item.hpp"
 #include "srf_viz/tui/testing/tui_driver.hpp"
@@ -37,6 +35,11 @@ class FakeNav {
                  while (!handle.is_cancel_requested() && !stop) std::this_thread::sleep_for(5ms);
                  driving = false;
                  return srf_nav::NavigateToPoseResult{};
+               },
+               [this](const auto&) {
+                 ++asked;
+                 while (hold && !stop) std::this_thread::sleep_for(5ms);  // 받겠다는 답이 늦다
+                 return true;
                }),
         plan_(context, srf_nav::COMPUTE_PATH_TO_POSE_ACTION, [](auto& handle) {
           srf_nav::ComputePathToPoseResult r;
@@ -47,9 +50,9 @@ class FakeNav {
         }) {}
   ~FakeNav() { stop = true; }
 
-  std::atomic<int> goals{0};
+  std::atomic<int> goals{0}, asked{0};
   std::atomic<double> last_x{0.0};
-  std::atomic<bool> stop{false}, driving{false};
+  std::atomic<bool> stop{false}, driving{false}, hold{false};
 
  private:
   srf_engine::ActionServer<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback, srf_nav::NavigateToPoseResult> drive_;
@@ -82,29 +85,41 @@ SRF_TEST(navigation_cancel_stops_every_target_robot) {
   };
   srf_engine::Context w1(options("waffle1")), w2(options("waffle2"));
   FakeNav nav1(w1), nav2(w2);
+  srf_engine::Node n1(w1, "slam", {{"node_diagnostics_period", 0.0}}), n2(w2, "slam", {{"node_diagnostics_period", 0.0}});
+  for (auto* node : {&n1, &n2}) node->publish("slam_status", msgs::String{"localization"}, srf_engine::QOS_LATCHED);
   srf_engine::Context viz(options("viz", {w1.peer_network()->port(), w2.peer_network()->port()}));
-  srf_nav::viz::NavActions actions(viz);
+  srf_viz::tui::App app(viz, {.title = "t"});
+  srf_nav::viz::NavigationModel model(app.topics(), app.actions());
+  srf_viz::tui::TuiDriver drive(app, 120, 36);
   srf_engine::ActionClient<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback, srf_nav::NavigateToPoseResult> panel(viz, srf_nav::NAVIGATE_TO_POSE_ACTION);
   const auto to = [](const char* name) { return srf_engine::net::app_named(name); };
-  const std::vector<srf_engine::net::AppFilter> both{to("waffle1"), to("waffle2")};
-  const auto wait = [](auto pred) {
-    for (int i = 0; i < 500 && !pred(); ++i) std::this_thread::sleep_for(10ms);
-    return pred();
+  const auto wait = [&](auto pred) { return until(drive, pred); };
+  srf_viz::core::Lifetime lifetime;
+  const auto answer = [&](const srf_viz::core::Task<srf_viz::core::Unit>& task) {  // "" = 됐다
+    std::optional<std::string> said;
+    task.then(lifetime.guard(), [&](const srf_viz::core::Result<srf_viz::core::Unit>& r) { said = r ? std::string() : r.error(); });
+    CHECK(wait([&] { return said.has_value(); }));
+    return said.value_or("no answer");
   };
-  CHECK(wait([&] { return viz.peer_network()->peers().size() == 2; }));
+  CHECK(wait([&] { return app.robots().names().size() == 2; }));
+  app.robots().set_focus("waffle2");
+  CHECK(wait([&] { return model.localized(); }));
   msgs::PoseStamped goal;
   goal.pose.position.x = 1.0;
-  CHECK(wait([&] { try { actions.go(goal, to("waffle1")); return true; } catch (const std::exception&) { return false; } }));
-  CHECK(wait([&] { try { actions.go(goal, to("waffle2")); return true; } catch (const std::exception&) { return false; } }));
+  CHECK_EQ(std::string(), answer(model.go({1.0, 0.0, 0.0})));
+  app.robots().set_focus("waffle1");
+  app.robots().set_targeted("waffle2", true);
+  CHECK(wait([&] { return model.localized(); }));
+  CHECK_EQ(std::string(), answer(model.go({1.0, 0.0, 0.0})));
   CHECK(wait([&] { return nav1.driving && nav2.driving; }));
-  CHECK(actions.cancel(both));
+  CHECK_EQ(std::string(), answer(model.cancel()));
   CHECK(wait([&] { return !nav1.driving && !nav2.driving; }));  // 전에는 waffle2 가 안 섰다
 
   const auto other = panel.send_goal(srf_nav::NavigateToPoseGoal{goal, ""}, {}, to("waffle2"));  // 다른 패널이 보낸 목표
   CHECK(wait([&] { return nav2.driving.load(); }));
-  CHECK(actions.cancel(both));
+  CHECK_EQ(std::string(), answer(model.cancel()));
   CHECK(other->result(5.0).status == srf_engine::GoalStatus::Canceled);
-  CHECK(!actions.cancel(both));  // 가던 것이 없다
+  CHECK_EQ(std::string(srf_viz::tr("srf-nav.navigation_model.the_target_robots_have_no")), answer(model.cancel()));  // 가던 것이 없다
 }
 
 SRF_TEST(navigation_screen_guards_and_sends_initialpose_goal_preview) {
@@ -145,6 +160,28 @@ SRF_TEST(navigation_screen_guards_and_sends_initialpose_goal_preview) {
   CHECK(until(drive, [&] { return drive.shows("Stopped"); }));
 }
 
+// 로봇이 받겠다는 답을 아직 안 했어도 x 가 눌린다. 그 목표는 받아들여져도 남지 않는다
+SRF_TEST(navigation_stop_works_while_the_goal_is_not_answered) {
+  srf_engine::Context context;
+  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
+  FakeNav nav(context);
+  nav.hold = true;
+  srf_viz::tui::App app(context, {.title = "t"});
+  app.install(std::make_unique<srf_nav::viz::NavigationTuiPlugin>());
+  srf_viz::tui::TuiDriver drive(app, 120, 36);
+  robot.publish("slam_status", msgs::String{"localization"}, srf_engine::QOS_LATCHED);
+  CHECK(until(drive, [&] { return drive.shows("SLAM localization"); }));
+  drive.open_tab("n").press("g").press("enter");
+  CHECK(until(drive, [&] { return nav.asked.load() == 1; }));
+  drive.press("esc").press("g").press("enter");  // 앞의 답을 기다리는 동안 둘째 목표는 안 나간다
+  CHECK(until(drive, [&] { return drive.shows("has not answered the last request"); }));
+  drive.press("esc").press("x");
+  nav.hold = false;
+  const auto end = std::chrono::steady_clock::now() + 300ms;
+  CHECK(until(drive, [&] { return std::chrono::steady_clock::now() > end; }));
+  CHECK(!nav.driving && nav.asked.load() == 1);
+}
+
 SRF_TEST(navigation_g_is_the_goal_not_the_map_tab_and_refuses_goals_off_the_map) {
   srf_engine::Context context;
   srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
@@ -152,7 +189,7 @@ SRF_TEST(navigation_g_is_the_goal_not_the_map_tab_and_refuses_goals_off_the_map)
   srf_viz::tui::App app(context, {.title = "t"});
   app.install(std::make_unique<srf_nav::viz::NavigationTuiPlugin>());
   app.window().main_menu().add<srf_viz::tui::ActionItem>("g", "지도 (전역 탭)", [&app] { app.ui().toast("전역 지도 탭"); });
-  app.map().add_layer<srf_viz::core::GridLayer>("map", "지도", app.store().topic<msgs::OccupancyGrid>("map", srf_engine::QOS_LATCHED));
+  app.map().add_layer<srf_viz::core::GridLayer>("map", "지도", app.topics().subscribe<msgs::OccupancyGrid>("map", srf_engine::QOS_LATCHED));
   srf_viz::tui::TuiDriver drive(app, 120, 36);
   msgs::OccupancyGrid grid;  // 0..2 m × 0..2 m, 다 아는 칸
   grid.header.frame_id = "map";
@@ -196,9 +233,9 @@ SRF_TEST(navigation_status_counts_waypoints_being_edited) {
 SRF_TEST(navigation_state_shows_every_robot_in_all_view) {
   srf_engine::Context context;
   srf_viz::tui::App app(context, {.title = "t"});
-  srf_nav::viz::NavigationModel model(app.bus(), app.store());
-  auto& slam = app.store().topic<msgs::String>("slam_status", srf_engine::QOS_LATCHED);
-  auto& goal = app.store().topic<msgs::String>("goal_status", srf_engine::QOS_LATCHED);
+  srf_nav::viz::NavigationModel model(app.topics(), app.actions());
+  auto& slam = app.topics().subscribe<msgs::String>("slam_status", srf_engine::QOS_LATCHED);
+  auto& goal = app.topics().subscribe<msgs::String>("goal_status", srf_engine::QOS_LATCHED);
   slam.accept("robot1", msgs::String{"localization"});
   slam.accept("robot2", msgs::String{"localization"});
   slam.accept("d1", msgs::String{"mapping"});
@@ -219,7 +256,7 @@ SRF_TEST(navigation_trip_follows_the_plan) {
   srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
   srf_viz::tui::App app(context, {.title = "t"});
   app.install(std::make_unique<srf_nav::viz::NavigationTuiPlugin>());
-  srf_nav::viz::NavigationModel model(app.bus(), app.store());
+  srf_nav::viz::NavigationModel model(app.topics(), app.actions());
   srf_viz::tui::TuiDriver drive(app, 120, 36);
   const auto at = [&](double x) {
     msgs::TransformStamped tf;

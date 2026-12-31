@@ -11,7 +11,7 @@ if(TARGET srf_map::srf_map)  # the SLAM panel and the map editor use srf-map's v
 endif()
 
 if(TARGET srf_viz::core AND TARGET srf_nav::srf_nav AND NOT TARGET srf_nav_viz_core)
-  add_library(srf_nav_viz_core STATIC core/nav_actions.cpp core/navigation_model.cpp core/slam_model.cpp)
+  add_library(srf_nav_viz_core STATIC core/navigation_model.cpp core/slam_model.cpp)
   add_library(srf_nav::viz_core ALIAS srf_nav_viz_core)
   target_include_directories(srf_nav_viz_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
   target_link_libraries(srf_nav_viz_core PUBLIC srf_viz::core srf_map::viz_core srf_nav::srf_nav)

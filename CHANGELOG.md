@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Terminal: goals, path previews and the cancel are actions of `srf_viz::core::ActionService` (needs the srf-viz with `core/services/`); `NavActions` is gone. "Cancel / stop" does not wait for a call or a preview before it, and a goal that was not sent yet when it was pressed is dropped. No window blocks the keys while a goal or a path waits for its answer, so it can be stopped then; the next goal or path waits for that answer.
 - Web: the height layers of a costmap are read with `cloudReader` of srf-viz (needs the srf-viz that has it).
 - Web: the goals are sent as goals of an action (needs the srf-viz with `add_action`). The navigation panel shows how far it is to the goal that was sent from it, why it failed, and that its end is not known when the connection was lost. What the robot is sent is the same.
 - Web: `nav/cancel` does not wait for what the page sent before it, and what of that is not done yet is refused (needs the srf-viz with `add_action_cancel` and `add_query_service`).

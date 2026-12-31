@@ -13,7 +13,7 @@ SlamTuiPlugin::SlamTuiPlugin() = default;
 SlamTuiPlugin::~SlamTuiPlugin() = default;
 
 void SlamTuiPlugin::install(srf_viz::tui::App& app) {
-  model_ = std::make_unique<SlamModel>(app.bus(), app.store());
+  model_ = std::make_unique<SlamModel>(app.topics(), app.services());
   SlamModel& model = *model_;
   loop_ = std::make_unique<srf_viz::core::DeviceStatus>(app.store(), "cartographer_node: loop");
   const srf_viz::core::DeviceStatus& loop = *loop_;

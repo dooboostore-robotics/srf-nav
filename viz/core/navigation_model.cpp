@@ -5,38 +5,43 @@
 #include <limits>
 #include <map>
 #include <set>
-#include <stdexcept>
 #include <utility>
 
-#include "core/nav_actions.hpp"
 #include "srf_engine/math.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_nav/codecs.hpp"
-#include "srf_viz/core/i18n.hpp"
-#include "srf_viz/core/bus.hpp"
+#include "srf_nav/msgs.hpp"
 #include "srf_viz/core/frames.hpp"
+#include "srf_viz/core/i18n.hpp"
 #include "srf_viz/core/models/map/map_layer_set.hpp"
-#include "srf_viz/core/robots.hpp"
-#include "srf_viz/core/store.hpp"
+#include "srf_viz/core/services/action_service.hpp"
+#include "srf_viz/core/services/topic_service.hpp"
 
 namespace srf_nav::viz {
 
+using srf_viz::core::Goal;
 using srf_viz::core::Pose2;
 using srf_viz::core::Task;
 using srf_viz::core::Unit;
 namespace msgs = srf_engine::msgs;
 
-NavigationModel::NavigationModel(srf_viz::core::Bus& bus, srf_viz::core::Store& store)
-    : bus_(bus),
-      slam_(store.topic<msgs::String>("slam_status", srf_engine::QOS_LATCHED)),
-      goal_(store.topic<msgs::String>("goal_status", srf_engine::QOS_LATCHED)),
-      plan_(store.topic<msgs::Path>("plan", srf_engine::QOS_LATCHED)),
-      preview_path_(std::make_shared<srf_viz::core::TopicSlot<msgs::Path>>("preview_path", store.dispatcher(), bus.robots())),
-      actions_(std::make_shared<NavActions>(bus.node().context())) {
-  register_codecs();  // nav2 액션이 peer 너머 로봇으로 간다
-}
+namespace {
+constexpr double kPlanTimeoutSec = 10.0;
+}  // namespace
 
-NavigationModel::~NavigationModel() = default;
+NavigationModel::NavigationModel(srf_viz::core::TopicService& topics, srf_viz::core::ActionService& actions)
+    : topics_(topics),
+      actions_(actions),
+      slam_(topics.subscribe<msgs::String>("slam_status", srf_engine::QOS_LATCHED)),
+      goal_(topics.subscribe<msgs::String>("goal_status", srf_engine::QOS_LATCHED)),
+      plan_(topics.subscribe<msgs::Path>("plan", srf_engine::QOS_LATCHED)),
+      preview_path_("preview_path", topics.dispatcher(), topics.robots()) {
+  register_codecs();  // 목표 · 취소가 peer 너머 로봇으로 간다
+  actions_.open<NavigateToPoseGoal, NavigateToPoseFeedback, NavigateToPoseResult>(NAVIGATE_TO_POSE_ACTION);
+  actions_.open<NavigateThroughPosesGoal, NavigateThroughPosesFeedback, NavigateThroughPosesResult>(NAVIGATE_THROUGH_POSES_ACTION);
+  actions_.open<ComputePathToPoseGoal, ComputePathToPoseFeedback, ComputePathToPoseResult>(COMPUTE_PATH_TO_POSE_ACTION);
+  actions_.open<ComputePathThroughPosesGoal, ComputePathThroughPosesFeedback, ComputePathThroughPosesResult>(COMPUTE_PATH_THROUGH_POSES_ACTION);
+}
 
 std::string NavigationModel::slam_status() const {
   const auto message = slam_.latest();
@@ -66,7 +71,7 @@ std::optional<NavigationModel::Trip> NavigationModel::trip(const srf_viz::core::
   static const std::set<std::string> kMoving = {"planning", "following", "recovering", "waypoint reached", "aligning waypoint"};
   constexpr double kUnknown = std::numeric_limits<double>::quiet_NaN();
   constexpr double kStep = 1.0, kOff = 0.5, kSameGoal = 0.1;  // [m]
-  const std::string robot = bus_.robots().focus();
+  const std::string robot = topics_.robots().focus();
   if (robot.empty() && goal_.robots().size() > 1) return std::nullopt;  // 상태 · 경로가 서로 다른 로봇 것일 수 있다
   const std::string status = goal_status();
   if (kMoving.count(status) == 0) {
@@ -100,7 +105,7 @@ std::optional<NavigationModel::Trip> NavigationModel::trip(const srf_viz::core::
 }
 
 std::string NavigationModel::tally(const srf_viz::core::TopicSlot<msgs::String>& slot, const std::string& empty_as) const {
-  if (!bus_.robots().focus().empty()) return {};
+  if (!topics_.robots().focus().empty()) return {};
   const auto robots = slot.robots();
   if (robots.size() < 2) return {};
   std::map<std::string, int> counts;
@@ -125,7 +130,7 @@ std::string NavigationModel::goal_text() const {
 }
 
 bool NavigationModel::all_localized() const {
-  if (!bus_.robots().focus().empty()) return localized();
+  if (!topics_.robots().focus().empty()) return localized();
   const auto robots = slam_.robots();
   if (robots.empty()) return false;
   for (const auto& robot : robots) {
@@ -138,7 +143,7 @@ bool NavigationModel::all_localized() const {
 // shortcut: 지도 좌표 = "map" 으로 본다 (고정 좌표계가 map 이 아니면 틀린다) — fixed_frame 을 바꿔 쓰는 곳이 생기면 Frames 로 옮긴다
 msgs::PoseStamped NavigationModel::stamped(Pose2 pose) const {
   msgs::PoseStamped out;
-  out.header = msgs::Header{bus_.node().now(), "map"};
+  out.header = msgs::Header{topics_.node().now(), "map"};
   out.pose.position.x = pose.x;
   out.pose.position.y = pose.y;
   out.pose.orientation = srf_engine::math::from_yaw(pose.yaw);
@@ -146,7 +151,27 @@ msgs::PoseStamped NavigationModel::stamped(Pose2 pose) const {
 }
 
 Task<Unit> NavigationModel::refuse(std::string why) const {
-  return bus_.run([why = std::move(why)]() -> Unit { throw std::runtime_error(why); });
+  srf_viz::core::Promise<Unit> done(topics_.dispatcher());
+  done.reject(std::move(why));
+  return done.task();
+}
+
+std::optional<std::string> NavigationModel::cannot_go() const {
+  if (!localized()) return srf_viz::i18n::text("srf-nav.navigation_model.the_position_is_not_known", slam_status().c_str());
+  if (waiting_) return srf_viz::tr("srf-nav.navigation_model.no_answer_to_the_last");
+  return std::nullopt;
+}
+
+Task<Unit> NavigationModel::when_accepted(const Task<Goal>& sent, std::string refused, std::function<void(const Goal&, const Done&)> next) {
+  const auto done = std::make_shared<srf_viz::core::Promise<Unit>>(topics_.dispatcher());
+  waiting_ = true;
+  sent.then(lifetime_.guard(), [this, done, refused = std::move(refused), next = std::move(next)](const srf_viz::core::Result<Goal>& goal) {
+    waiting_ = false;
+    if (!goal) done->reject(goal.error());
+    else if (!goal.value().accepted()) done->reject(refused);
+    else next(goal.value(), done);
+  });
+  return done->task();
 }
 
 std::optional<std::string> NavigationModel::set_initial_pose(Pose2 pose) {
@@ -158,42 +183,82 @@ std::optional<std::string> NavigationModel::set_initial_pose(Pose2 pose) {
   message.pose.covariance[0] = 0.25;   // x 0.5 m
   message.pose.covariance[7] = 0.25;   // y 0.5 m
   message.pose.covariance[35] = 0.0685;  // yaw 15°
-  bus_.publish("initialpose", message, srf_engine::QOS_DEFAULT);
+  topics_.publish("initialpose", message, srf_engine::QOS_DEFAULT);
   return std::nullopt;
 }
 
 Task<Unit> NavigationModel::go(Pose2 goal) {
-  if (!localized()) return refuse(srf_viz::i18n::text("srf-nav.navigation_model.the_position_is_not_known", slam_status().c_str()));
-  return bus_.run([actions = actions_, goal = stamped(goal), to = bus_.robots().target()] { actions->go(goal, to); });
-}
-
-Task<Unit> NavigationModel::preview(Pose2 goal) {
-  return bus_.run([slot = preview_path_, actions = actions_, goal = stamped(goal), to = bus_.robots().target(), robot = bus_.robots().focus()] {
-    slot->accept(robot, actions->plan(goal, to));
-  });
+  if (const auto why = cannot_go()) return refuse(*why);
+  return when_accepted(actions_.send_goal<NavigateToPoseGoal, NavigateToPoseFeedback, NavigateToPoseResult>(NAVIGATE_TO_POSE_ACTION, {stamped(goal), {}}),
+                       srf_viz::tr("srf-nav.navigation_model.navigate_to_pose_did_not"), [](const Goal&, const Done& done) { done->resolve(Unit{}); });
 }
 
 Task<Unit> NavigationModel::go_waypoints() {
   if (waypoints_.empty()) return refuse(srf_viz::tr("srf-nav.common.no_waypoints"));
-  if (!localized()) return refuse(srf_viz::i18n::text("srf-nav.navigation_model.the_position_is_not_known", slam_status().c_str()));
+  if (const auto why = cannot_go()) return refuse(*why);
   std::vector<msgs::PoseStamped> goals;
   for (const auto& p : waypoints_) goals.push_back(stamped(p));
-  return bus_.run([actions = actions_, goals = std::move(goals), to = bus_.robots().target()] { actions->go_through(goals, to); });
+  return when_accepted(actions_.send_goal<NavigateThroughPosesGoal, NavigateThroughPosesFeedback, NavigateThroughPosesResult>(NAVIGATE_THROUGH_POSES_ACTION, {std::move(goals), {}}),
+                       srf_viz::tr("srf-nav.navigation_model.navigate_through_poses_did_not"), [](const Goal&, const Done& done) { done->resolve(Unit{}); });
+}
+
+template <class GoalMsg, class Feedback, class Result>
+Task<Unit> NavigationModel::plan(const char* action, GoalMsg goal) {
+  if (waiting_) return refuse(srf_viz::tr("srf-nav.navigation_model.no_answer_to_the_last"));
+  return when_accepted(actions_.send_goal<GoalMsg, Feedback, Result>(action, std::move(goal)), srf_viz::tr("srf-nav.navigation_model.the_planner_did_not_accept"), [this, robot = topics_.robots().focus()](const Goal& sent, const Done& done) {
+    waiting_ = true;  // 경로가 올 때까지: 앞의 경로가 늦게 와 뒤의 것을 덮지 않게
+    sent.result(kPlanTimeoutSec).then(lifetime_.guard(), [this, robot, sent, done](const srf_viz::core::Result<srf_engine::ActionResult>& end) {
+      waiting_ = false;
+      if (!end) return done->reject(end.error());
+      if (end.value().status == srf_engine::GoalStatus::Accepted) {  // 아직 안 끝났다
+        sent.cancel();
+        return done->reject(srf_viz::tr("srf-nav.navigation_model.the_planner_did_not_answer"));
+      }
+      const auto* found = std::any_cast<Result>(&end.value().result);
+      if (end.value().status != srf_engine::GoalStatus::Succeeded || found == nullptr) {
+        return done->reject(found != nullptr && !found->error_msg.empty() ? found->error_msg : std::string(srf_viz::tr("srf-nav.navigation_model.no_path_found")));
+      }
+      preview_path_.accept(robot, found->path);
+      done->resolve(Unit{});
+    });
+  });
+}
+
+Task<Unit> NavigationModel::preview(Pose2 goal) {
+  ComputePathToPoseGoal request;
+  request.goal = stamped(goal);
+  return plan<ComputePathToPoseGoal, ComputePathToPoseFeedback, ComputePathToPoseResult>(COMPUTE_PATH_TO_POSE_ACTION, std::move(request));
 }
 
 Task<Unit> NavigationModel::preview_waypoints() {
   if (waypoints_.empty()) return refuse(srf_viz::tr("srf-nav.common.no_waypoints"));
-  std::vector<msgs::PoseStamped> goals;
-  for (const auto& p : waypoints_) goals.push_back(stamped(p));
-  return bus_.run([slot = preview_path_, actions = actions_, goals = std::move(goals), to = bus_.robots().target(), robot = bus_.robots().focus()] {
-    slot->accept(robot, actions->plan_through(goals, to));
-  });
+  ComputePathThroughPosesGoal request;
+  for (const auto& p : waypoints_) request.goals.push_back(stamped(p));
+  return plan<ComputePathThroughPosesGoal, ComputePathThroughPosesFeedback, ComputePathThroughPosesResult>(COMPUTE_PATH_THROUGH_POSES_ACTION, std::move(request));
 }
 
+// 대상마다 그 로봇의 주행을 모두 멈춘다 (누가 보냈든). 한 로봇이 안 닿아도 나머지는 선다
 Task<Unit> NavigationModel::cancel() {
-  return bus_.run([actions = actions_, targets = bus_.robots().target_filters()] {
-    if (!actions->cancel(targets)) throw std::runtime_error(srf_viz::tr("srf-nav.navigation_model.the_target_robots_have_no"));
+  const auto planner = actions_.open<ComputePathThroughPosesGoal, ComputePathThroughPosesFeedback, ComputePathThroughPosesResult>(COMPUTE_PATH_THROUGH_POSES_ACTION);
+  const auto done = std::make_shared<srf_viz::core::Promise<Unit>>(topics_.dispatcher());
+  actions_.cancel_goal_to_targets({NAVIGATE_TO_POSE_ACTION, NAVIGATE_THROUGH_POSES_ACTION}, [planner](const srf_engine::net::AppFilter& to) {
+    try {
+      (void)planner->send_goal(ComputePathThroughPosesGoal{}, {}, to);  // 목표 0 개 = 미리보기 경로도 지운다
+    } catch (const std::exception&) {  // planner_server 가 없는 App: 지울 경로도 없다
+    }
+  }).then(lifetime_.guard(), [done](const srf_viz::core::Result<std::vector<srf_viz::core::TargetReply<bool>>>& replies) {
+    if (!replies) return done->reject(replies.error());
+    bool canceled = false;
+    std::string failed;
+    for (const auto& reply : replies.value()) {
+      canceled = canceled || reply.value.value_or(false);
+      if (!reply.value) failed += (failed.empty() ? "" : " · ") + (reply.name.empty() ? std::string("all") : reply.name) + " " + reply.error;
+    }
+    if (!failed.empty()) return done->reject(srf_viz::i18n::text("srf-nav.navigation_model.could_not_send_the_cancel", failed.c_str()));
+    if (!canceled) return done->reject(srf_viz::tr("srf-nav.navigation_model.the_target_robots_have_no"));
+    done->resolve(Unit{});
   });
+  return done->task();
 }
 
 }  // namespace srf_nav::viz

@@ -1,8 +1,9 @@
 #pragma once
 // 주행 탭 (Menu): 오른쪽 = 초기 위치 · 목표 · 경유점 · 미리보기 · 멈추기 + 상태 (SLAM · 목표 · 경유점), 가운데 = 지도 그대로.
-// 고르면 지도에 그 도구 (PoseTool · WaypointTool) 를 꽂고 지도로 포커스를 옮긴다 — 찍는 동안 목표 · 경유점이 지도에 바로 보인다. 결과는 Ui::run 이 알림으로.
+// 고르면 지도에 그 도구 (PoseTool · WaypointTool) 를 꽂고 지도로 포커스를 옮긴다 — 찍는 동안 목표 · 경유점이 지도에 바로 보인다. 결과는 알림으로 (창 없이: 기다리는 동안에도 멈추기가 눌린다).
 #include "srf_viz/core/lifetime.hpp"
 #include "srf_viz/core/map/center_snap.hpp"
+#include "srf_viz/core/task.hpp"
 #include "srf_viz/tui/menus/menu.hpp"
 
 namespace srf_viz::core {
@@ -30,6 +31,8 @@ class NavigationPage final : public srf_viz::tui::Menu {
   void pick_initial_pose();
   void pick_goal(bool preview);
   void edit_waypoints();
+  void go_waypoints();
+  void tell(const std::string& what, const srf_viz::core::Task<srf_viz::core::Unit>& task, std::string done);
   // 경유점 도구로 고치는 중이면 그 점들 (지도에 보이는 것) 을 모델에 옮긴다 — 상태 · G · V 가 같은 점을 쓰게
   void sync_waypoints();
   [[nodiscard]] srf_viz::core::Point2 snapped(srf_viz::core::Point2 at) const;

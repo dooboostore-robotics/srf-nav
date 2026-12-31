@@ -4,12 +4,14 @@
 #include <cstdio>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "core/navigation_model.hpp"
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/core/map/layers/grid_layer.hpp"
 #include "srf_viz/core/map/tools/pose_tool.hpp"
 #include "srf_viz/core/map/tools/waypoint_tool.hpp"
+#include "srf_viz/core/presentation/dialogs/busy_dialog_model.hpp"
 #include "srf_viz/tui/app.hpp"
 #include "srf_viz/tui/menus/action_item.hpp"
 
@@ -51,17 +53,28 @@ NavigationPage::NavigationPage(tui::App& app, NavigationModel& model) : Menu(srf
   add<tui::ActionItem>("w", srf_viz::i18n::tr_later("srf-nav.navigation.edit_the_waypoints"), [this] { edit_waypoints(); });
   add<tui::ActionItem>("G", srf_viz::i18n::tr_later("srf-nav.navigation.go_through_the_waypoints"), [this] {
     sync_waypoints();
-    app_.ui().run(srf_viz::tr("srf-nav.navigation.through_the_waypoints"), model_.go_waypoints(), lifetime_.guard(), [this](const core::Unit&) {
-      app_.ui().toast(srf_viz::i18n::text("srf-nav.navigation.started_with_waypoints_2", model_.waypoints().size()));
-    });
+    go_waypoints();
   });
   add<tui::ActionItem>("V", srf_viz::i18n::tr_later("srf-nav.navigation.path_of_the_waypoints_only"), [this] {
     sync_waypoints();
-    app_.ui().run(srf_viz::tr("srf-nav.navigation.path_of_the_waypoints"), model_.preview_waypoints(), lifetime_.guard(), [this](const core::Unit&) { app_.ui().toast(srf_viz::tr("srf-nav.navigation.the_path_is_drawn")); });
+    tell(srf_viz::tr("srf-nav.navigation.path_of_the_waypoints"), model_.preview_waypoints(), srf_viz::tr("srf-nav.navigation.the_path_is_drawn"));
   });
   add<tui::ActionItem>("x", srf_viz::i18n::tr_later("srf-nav.navigation.stop_cancel_what_was_sent"), [this] {
-    app_.ui().run(srf_viz::tr("srf-nav.navigation.stop"), model_.cancel(), lifetime_.guard(), [this](const core::Unit&) { app_.ui().toast(srf_viz::tr("srf-nav.navigation.stopped")); });
+    tell(srf_viz::tr("srf-nav.navigation.stop"), model_.cancel(), srf_viz::tr("srf-nav.navigation.stopped"));
   });
+}
+
+// 창을 띄우지 않는다: 처리 중 창은 키를 막아 답을 기다리는 동안 멈추기 (x) 를 못 누른다. 화면을 떠나도 답은 알린다
+void NavigationPage::tell(const std::string& what, const core::Task<core::Unit>& task, std::string done) {
+  app_.ui().toast(what + " · " + srf_viz::tr(core::BusyDialogModel::kNote));
+  task.then(model_.guard(), [&ui = app_.ui(), what, done = std::move(done)](const core::Result<core::Unit>& result) {
+    if (result) ui.toast(done);
+    else ui.toast(srf_viz::i18n::text("srf-viz.ui.failed", what.c_str(), result.error().c_str()), core::Tone::Error);
+  });
+}
+
+void NavigationPage::go_waypoints() {
+  tell(srf_viz::tr("srf-nav.navigation.through_the_waypoints"), model_.go_waypoints(), srf_viz::i18n::text("srf-nav.navigation.started_with_waypoints_2", model_.waypoints().size()));
 }
 
 void NavigationPage::on_leave() {
@@ -101,9 +114,9 @@ void NavigationPage::pick_goal(bool preview) {
       return;
     }
     if (preview) {
-      app_.ui().run(srf_viz::tr("srf-nav.navigation.plan_a_path"), model_.preview(p), lifetime_.guard(), [this](const core::Unit&) { app_.ui().toast(srf_viz::tr("srf-nav.navigation.the_path_is_drawn")); });
+      tell(srf_viz::tr("srf-nav.navigation.plan_a_path"), model_.preview(p), srf_viz::tr("srf-nav.navigation.the_path_is_drawn"));
     } else {
-      app_.ui().run(srf_viz::tr("srf-nav.navigation.send_the_goal"), model_.go(p), lifetime_.guard(), [this, p](const core::Unit&) { app_.ui().toast(srf_viz::i18n::text("srf-nav.navigation.on_the_way_to", where(p).c_str())); });
+      tell(srf_viz::tr("srf-nav.navigation.send_the_goal"), model_.go(p), srf_viz::i18n::text("srf-nav.navigation.on_the_way_to", where(p).c_str()));
     }
   }));
   app_.window().focus_map();
@@ -114,9 +127,7 @@ void NavigationPage::edit_waypoints() {
       model_.waypoints(),
       [this](const std::vector<core::Pose2>& points) {
         model_.set_waypoints(points);
-        app_.ui().run(srf_viz::tr("srf-nav.navigation.through_the_waypoints"), model_.go_waypoints(), lifetime_.guard(), [this](const core::Unit&) {
-          app_.ui().toast(srf_viz::i18n::text("srf-nav.navigation.started_with_waypoints_2", model_.waypoints().size()));
-        });
+        go_waypoints();
       },
       [this](core::Point2 at) { return snapped(at); }));
   app_.window().focus_map();

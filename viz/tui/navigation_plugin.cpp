@@ -20,14 +20,14 @@ NavigationTuiPlugin::NavigationTuiPlugin() = default;
 NavigationTuiPlugin::~NavigationTuiPlugin() = default;
 
 void NavigationTuiPlugin::install(tui::App& app) {
-  model_ = std::make_unique<NavigationModel>(app.bus(), app.store());
+  model_ = std::make_unique<NavigationModel>(app.topics(), app.actions());
   NavigationModel& model = *model_;
 
   auto& map = app.map();
-  map.add_layer<core::CostmapLayer>("global_costmap", srf_viz::i18n::tr_later("srf-nav.navigation.global_costmap"), app.store().topic<msgs::OccupancyGrid>("global_costmap/costmap", srf_engine::QOS_LATCHED));
-  map.add_layer<core::CostmapLayer>("local_costmap", srf_viz::i18n::tr_later("srf-nav.navigation.local_costmap"), app.store().topic<msgs::OccupancyGrid>("local_costmap/costmap", srf_engine::QOS_LATCHED));
-  map.add_layer<core::PathLayer>("plan", srf_viz::i18n::tr_later("srf-nav.navigation.plan"), app.store().topic<msgs::Path>("plan", srf_engine::QOS_LATCHED), app.frames(), core::palette::kPlan);
-  map.add_layer<core::PathLayer>("local_plan", srf_viz::i18n::tr_later("srf-nav.navigation.local_plan"), app.store().topic<msgs::Path>("local_plan", srf_engine::QOS_SENSOR_DATA), app.frames(),
+  map.add_layer<core::CostmapLayer>("global_costmap", srf_viz::i18n::tr_later("srf-nav.navigation.global_costmap"), app.topics().subscribe<msgs::OccupancyGrid>("global_costmap/costmap", srf_engine::QOS_LATCHED));
+  map.add_layer<core::CostmapLayer>("local_costmap", srf_viz::i18n::tr_later("srf-nav.navigation.local_costmap"), app.topics().subscribe<msgs::OccupancyGrid>("local_costmap/costmap", srf_engine::QOS_LATCHED));
+  map.add_layer<core::PathLayer>("plan", srf_viz::i18n::tr_later("srf-nav.navigation.plan"), app.topics().subscribe<msgs::Path>("plan", srf_engine::QOS_LATCHED), app.frames(), core::palette::kPlan);
+  map.add_layer<core::PathLayer>("local_plan", srf_viz::i18n::tr_later("srf-nav.navigation.local_plan"), app.topics().subscribe<msgs::Path>("local_plan", srf_engine::QOS_SENSOR_DATA), app.frames(),
                                  core::palette::kLocalPlan);
   map.add_layer<core::PathLayer>("preview_path", srf_viz::i18n::tr_later("srf-nav.navigation.path_preview"), model.preview_path(), app.frames(), core::palette::kWaypoint);
 
