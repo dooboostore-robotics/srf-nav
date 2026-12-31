@@ -186,7 +186,7 @@ TEST(qt_navigation_buttons_do_not_hold_up_the_window) {
   CHECK(f.until([&] { return f.live.all_canceled == 1; }, 1000));  // 답 없는 로봇이 다른 로봇의 취소를 늦추지 않는다
 
   f.look_at("hung");
-  CHECK(!f.until([] { return false; }, 300));
+  CHECK(f.until([&] { return !f.shows("of live"); }));  // the panel saw it (it looks every 300 ms): only then is a new goal not dropped
   put();
   f.click("Go");
   CHECK(!f.until([&] { return !placed(); }, 500));
