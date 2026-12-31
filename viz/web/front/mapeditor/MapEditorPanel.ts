@@ -1,7 +1,7 @@
-// <srf-map-editor>: which map to open, the tool, the brush, the buttons and map.yaml. mapeditor.ts has the picture and saves it
+// <srf-nav-map-editor>: which map to open, the tool, the brush, the buttons and map.yaml. MapEditorPlugin.ts saves it, MapPicture.ts has the picture
 import { elementDefine, eventChangeDelegateLight, eventClickDelegateLight, eventInputDelegateLight, onConnectedAfter, onConnectedBody, query } from '@dooboostore/simple-web-component';
-import { say, t, tr, type Said } from 'srf-viz/i18n';
-import { setLevel } from 'srf-viz/util';
+import { t, tr, type Said } from 'srf-viz/i18n';
+import { elementOf, setLevel } from 'srf-viz/util';
 
 /** what setLevel takes */
 type Level = [text: Said, level?: 'ok' | 'warn' | 'bad' | ''];
@@ -34,8 +34,9 @@ const TOOLS: [Tool, Said][] = [
 ];
 
 export default (w: Window) => {
-  const tagName = 'srf-map-editor';
+  const tagName = 'srf-nav-map-editor';
   if (w.customElements.get(tagName)) return tagName;
+  const element = elementOf(w.document);
 
   @elementDefine(tagName, { window: w })
   class MapEditorPanelImpl extends w.HTMLElement implements MapEditorPanel {
@@ -63,8 +64,8 @@ export default (w: Window) => {
     render() {
       return `
         <style>
-          srf-map-editor { display: contents; }
-          srf-map-editor textarea { width: 100%; font-family: monospace; margin-top: 6px; box-sizing: border-box; }
+          srf-nav-map-editor { display: contents; }
+          srf-nav-map-editor textarea { width: 100%; font-family: monospace; margin-top: 6px; box-sizing: border-box; }
         </style>
         <div class="field"><label>${t('srf-nav.mapeditor.status')}</label><div class="value told"></div></div>
         <div class="field"><label>${t('srf-nav.mapeditor.map_2')}</label><select class="maps"></select></div>
@@ -106,7 +107,7 @@ export default (w: Window) => {
     @onConnectedAfter
     draw() {
       setLevel(this.told!, ...this.status);
-      this.tools.replaceChildren(...TOOLS.map(([value, label]) => say(new Option('', value), label)));
+      this.tools.replaceChildren(...TOOLS.map(([value, label]) => Object.assign(element('option', '', label), { value })));
       this.tools.value = this.tool;
       this.brushRange.value = String(this.brush);
       this.yamlBox!.value = this.text;
@@ -115,7 +116,7 @@ export default (w: Window) => {
 
     private drawMaps() {
       if (!this.list) return;
-      this.list.replaceChildren(...this.maps.map((name) => new Option(name, name)));
+      this.list.replaceChildren(...this.maps.map((name) => Object.assign(element('option', '', name), { value: name })));
       this.list.value = this.chosen;
     }
 

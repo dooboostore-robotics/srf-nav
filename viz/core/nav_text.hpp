@@ -1,6 +1,6 @@
 #pragma once
 
-// SLAM · Navigation 독의 Qt 와 상관없는 글 규칙 (web slam.ts · navigation.ts 와 같다). 시험: tests/test_viz_nav_text.cpp
+// SLAM · Navigation 독의 Qt 와 상관없는 글 규칙 (web SlamPlugin.ts · NavigationPlugin.ts 와 같다). 시험: tests/test_viz_nav_text.cpp
 #include <optional>
 #include <set>
 #include <string>
@@ -22,7 +22,7 @@ inline std::optional<bool> collision_enabled(const std::string& text) {
   return std::nullopt;
 }
 
-// <노드>/list_plugins 의 JSON → 고르는 칸 (web navigation.ts pluginChoice 와 같다). 불러온 것은 id 로, 안 불러온 것은 type 으로 고른다
+// <노드>/list_plugins 의 JSON → 고르는 칸 (web ServerPluginChoice.ts 와 같다). 불러온 것은 id 로, 안 불러온 것은 type 으로 고른다
 struct PluginChoice {
   std::vector<std::pair<std::string, std::string>> options;  // set_plugin 에 줄 글 · 보일 글
   std::string current;       // 지금 쓰는 id. 비었으면 못 바꾼다 (set_plugin 이 없는 옛 App)

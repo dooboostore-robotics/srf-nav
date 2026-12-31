@@ -21,7 +21,7 @@ namespace srf_nav::viz {
 
 class MapCanvas;
 
-// 지도 편집기 (web mapeditor.ts 와 같은 기능): map_catalog 의 지도를 불러와 셀을 칠하고, 덮어쓰기 (원본은 map.pgm.bak)
+// 지도 편집기 (web MapEditorPlugin.ts 와 같은 기능): map_catalog 의 지도를 불러와 셀을 칠하고, 덮어쓰기 (원본은 map.pgm.bak)
 // 또는 새 이름으로 저장한다. map.yaml 도 같이 고치고, 로봇 출발 위치 마커 (start) 를 놓는다.
 class MapEditorPlugin final : public QObject, public srf_viz::qt::VizPlugin {
   Q_OBJECT

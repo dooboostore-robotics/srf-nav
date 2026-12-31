@@ -1,7 +1,7 @@
 #pragma once
 
 // 지도 편집기의 Qt 와 상관없는 부분: map.pgm (P5) 파싱 · 헤더, map.yaml 의 resolution/origin, 화소 <-> map 좌표.
-// web 의 mapeditor.ts 와 같은 규칙이다 (PGM 첫 행이 위쪽 = 가장 큰 y).
+// web 의 EditedMap.ts 와 같은 규칙이다 (PGM 첫 행이 위쪽 = 가장 큰 y).
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>

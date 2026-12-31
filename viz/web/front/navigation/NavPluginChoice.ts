@@ -1,6 +1,7 @@
-// <srf-nav-plugin-choice>: the planner or the controller in use, and the others it can be. navigation.ts asks the node and hands the answer over
+// <srf-nav-plugin-choice>: the planner or the controller in use, and the others it can be. ServerPluginChoice.ts asks the node and hands the answer over
 import { elementDefine, eventChangeDelegateLight, onConnectedAfter, onConnectedBody, query } from '@dooboostore/simple-web-component';
 import { say, type Said } from 'srf-viz/i18n';
+import { elementOf } from 'srf-viz/util';
 
 export interface NavPluginChoice extends HTMLElement {
   label: Said;
@@ -12,6 +13,7 @@ export interface NavPluginChoice extends HTMLElement {
 export default (w: Window) => {
   const tagName = 'srf-nav-plugin-choice';
   if (w.customElements.get(tagName)) return tagName;
+  const element = elementOf(w.document);
 
   @elementDefine(tagName, { window: w })
   class NavPluginChoiceImpl extends w.HTMLElement implements NavPluginChoice {
@@ -48,7 +50,7 @@ export default (w: Window) => {
     @onConnectedAfter
     drawList() {
       if (!this.list) return;
-      this.list.replaceChildren(...this.options.map(([value, text]) => new Option(text, value)));
+      this.list.replaceChildren(...this.options.map(([value, text]) => Object.assign(element('option', '', text), { value })));
       this.draw();
     }
 

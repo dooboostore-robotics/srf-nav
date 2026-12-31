@@ -1,4 +1,4 @@
-// <srf-slam>: SLAM and the collision monitor on and off for every target, one line for each target when there are several, and the setup in use. slam.ts hands the state over
+// <srf-nav-slam>: SLAM and the collision monitor on and off for every target, one line for each target when there are several, and the setup in use. SlamPlugin.ts hands the state over
 import { elementDefine, eventClickDelegateLight, onConnectedAfter, onConnectedBody, query } from '@dooboostore/simple-web-component';
 import { drawSlamConfig } from 'srf-map';
 import { say, t, type Said } from 'srf-viz/i18n';
@@ -23,7 +23,7 @@ export interface SlamPanel extends HTMLElement {
 }
 
 export default (w: Window) => {
-  const tagName = 'srf-slam';
+  const tagName = 'srf-nav-slam';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
@@ -46,8 +46,8 @@ export default (w: Window) => {
     render() {
       return `
         <style>
-          srf-slam { display: contents; }
-          srf-slam .targets { font-size: 11px; white-space: pre; margin: 2px 0 6px; }
+          srf-nav-slam { display: contents; }
+          srf-nav-slam .targets { font-size: 11px; white-space: pre; margin: 2px 0 6px; }
         </style>
         <div class="field"><label>SLAM</label><div class="value mode">-</div></div>
         <div class="field"><label>${t('srf-nav.slam.collision_monitor_2')}</label><div class="value collision">-</div></div>

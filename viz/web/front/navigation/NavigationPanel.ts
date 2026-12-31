@@ -1,5 +1,5 @@
-// <srf-navigation>: the goal of the robot (one or several), where it is now, stop, the planner and the controller, and the costmap values.
-// It only shows and calls: what is on the map, and what goes to the robot, is in navigation.ts
+// <srf-nav-navigation>: the goal of the robot (one or several), where it is now, stop, the planner and the controller, and the costmap values.
+// It only shows and calls: what is on the map, and what goes to the robot, is in Goals.ts
 import { elementDefine, eventClickDelegateLight, onConnectedAfter, onConnectedBody, query, queryAll } from '@dooboostore/simple-web-component';
 import { say, t, type Said } from 'srf-viz/i18n';
 import { setLevel } from 'srf-viz/util';
@@ -45,7 +45,7 @@ export interface NavigationPanel extends HTMLElement {
 }
 
 export default (w: Window) => {
-  const tagName = 'srf-navigation';
+  const tagName = 'srf-nav-navigation';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
@@ -82,11 +82,11 @@ export default (w: Window) => {
     render() {
       return `
         <style>
-          srf-navigation, srf-navigation .choices { display: contents; }
-          srf-navigation .targets { font-size: 11px; white-space: pre; margin: 2px 0 6px; }
-          srf-navigation .hint { font-size: 11px; line-height: 1.4; }
-          srf-navigation .heading { margin: 14px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-weight: 600; }
-          srf-navigation .count { font-size: 11px; margin-top: 6px; }
+          srf-nav-navigation, srf-nav-navigation .choices { display: contents; }
+          srf-nav-navigation .targets { font-size: 11px; white-space: pre; margin: 2px 0 6px; }
+          srf-nav-navigation .hint { font-size: 11px; line-height: 1.4; }
+          srf-nav-navigation .heading { margin: 14px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-weight: 600; }
+          srf-nav-navigation .count { font-size: 11px; margin-top: 6px; }
         </style>
         <div class="field"><label>${t('srf-nav.navigation.goal_2')}</label><div class="value goal">-</div></div>
         <div class="muted targets" hidden></div>

@@ -1,4 +1,4 @@
-// SLAM · Navigation 독의 글 규칙 (viz/core/nav_text.hpp, web slam.ts · navigation.ts 와 같다).
+// SLAM · Navigation 독의 글 규칙 (viz/core/nav_text.hpp, web SlamPlugin.ts · NavigationPlugin.ts 와 같다).
 #include <string>
 
 #include "nav_text.hpp"

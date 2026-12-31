@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The web panels are classes, one file each, in a folder per plugin (`viz/web/front/{slam,navigation,mapeditor}/`), and `index.ts` exports `PluginDefinition`s (needs the srf-viz with them). Names of the elements start with `srf-nav-`. The picture of the map editor is an element of its own. The planner, the controller and the SLAM setup are read when their tab opens, and only while it is shown.
 - Qt: the plan and the local plan have columns in the table of Apps, as in the web (needs the srf-viz with `AppOverlays::add_column`).
 - Qt: the switches of the global and local costmap above the 2D and 3D views come from this plugin, as in the web.
 - The web panels are written in TypeScript with SWC (`viz/web/front/*.ts`) and built into one file, `artifacts/viz/web/srf_nav.js`, served as `/srf_nav.js` (was `/plugins/slam.js`, `navigation.js`, `mapeditor.js`). They look and work as before, and need a srf-viz with `srf_viz_web_library` and the srf-map that serves `/srf_map.js`.
