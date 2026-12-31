@@ -1,6 +1,6 @@
 import { InitialPose } from 'srf-map';
-import type { GoalDrawing } from './draw/GoalDrawing.ts';
-import type { Goals } from './Goals.ts';
+import { drawnHeight, type GoalDrawing } from './draw/GoalDrawing.ts';
+import type { Goal, Goals } from './Goals.ts';
 import type { MapGoalTool } from './MapGoalTool.ts';
 import type { NavigationHost } from './NavigationHost.ts';
 
@@ -15,6 +15,8 @@ const HIGHEST = 10;  // m
  */
 export class SceneGoalTool implements SrfViz.Tool3d {
   private flat = false;  // 경유점을 찍는 중
+  private plane = 0;  // 끄는 동안 마우스가 있는 평면의 높이: 누른 곳의 것, 표식은 그려진 것
+  private before: Goal | null = null;  // 끌기 전의 목표
 
   constructor(private readonly host: NavigationHost, private readonly goals: Goals, private readonly map: MapGoalTool, private readonly drawing: GoalDrawing) {}
 
@@ -31,12 +33,15 @@ export class SceneGoalTool implements SrfViz.Tool3d {
     }
     const mark = last && this.drawing.markOf(last);
     if (last && mark && Math.hypot(mark.x - pointer.x, mark.y - pointer.y) < GRIP_PX) {
+      this.plane = drawnHeight(last);
       goals.held = { x: last.x, y: last.y, z: last.z || 0, yaw: last.yaw || 0, preview: last.preview, kind: event.shiftKey ? 'z' : event.ctrlKey ? 'yaw' : 'xy' };
     } else if ((mode === 'preview' || mode === 'move') && !last?.draft) {  // 놓아 둔 목표가 있으면 표식만 잡힌다 (다른 곳은 화면 돌리기)
       const z = this.host.lookup('map', 'base_link')?.z || 0, at = pointer.onPlane(z);
       if (!at) return false;
+      this.plane = z;
       goals.held = { x: at.x, y: at.y, z, yaw: 0, preview: mode === 'preview', kind: 'yaw' };
     } else return false;
+    this.before = last;
     this.place();
     return true;
   }
@@ -53,7 +58,7 @@ export class SceneGoalTool implements SrfViz.Tool3d {
       const z = pointer.heightAt(held.x, held.y);
       if (z !== null) held.z = Math.max(0, Math.min(HIGHEST, z));
     } else {
-      const at = pointer.onPlane(held.z);
+      const at = pointer.onPlane(this.plane);
       if (at && held.kind === 'xy') Object.assign(held, { x: at.x, y: at.y });
       else if (at && Math.hypot(at.x - held.x, at.y - held.y) > 0.05) held.yaw = Math.atan2(at.y - held.y, at.x - held.x);
     }
@@ -67,7 +72,9 @@ export class SceneGoalTool implements SrfViz.Tool3d {
     } else this.goals.held = null;
   }
 
+  /** 끌던 목표는 끌기 전으로 */
   cancel() {
+    if (this.goals.held) this.goals.last = this.before;
     this.goals.held = null;
     this.flat = false;
     this.map.cancel();

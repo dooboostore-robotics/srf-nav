@@ -70,7 +70,7 @@ export class Goals {
   /** 놓아 둔 목표를 보낸다. 미리보기면 놓인 채 남는다: 이어서 [이동] 으로 보낸다 */
   sendPlaced(preview = this.last?.preview) {
     const goal = this.last;
-    if (!goal?.draft) return;
+    if (!goal?.draft || this.held) return;  // 끄는 중에는 보내지 않는다
     this.send({ x: goal.x, y: goal.y, yaw: goal.yaw || 0, preview, z: goal.z });
     if (preview) this.last = { ...goal, preview, draft: true };
     else this.sentAt = performance.now();

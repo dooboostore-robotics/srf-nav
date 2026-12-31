@@ -650,13 +650,13 @@ void NavigationPlugin::cancel_navigation(bool tell) {
   const auto filters = host_->model().target_filters();
   const auto answers = std::make_shared<Answers>(Answers{filters.size(), false, {}});
   for (const auto& to : filters) {  // 로봇마다 따로: 답 없는 로봇이 나머지를 세우는 것을 늦추지 않는다
-    run_in_background(this, [actions = actions_, to] { return actions->cancel(to); }, [this, tell, answers, to, turn = sent_](std::optional<bool> canceled, const std::string& error) {
+    run_in_background(this, [actions = actions_, to] { return actions->cancel(to); }, [this, tell, answers, to, turn = sent_, said = last_goal_status_](std::optional<bool> canceled, const std::string& error) {
       --answers->waiting;
       if (!canceled) answers->error += (answers->error.isEmpty() ? "" : " · ") + QString::fromStdString(srf_engine::net::to_string(to) + " " + error);
       answers->canceled = answers->canceled || canceled.value_or(false);
       if (!active_ || turn != sent_) return;
       if (!answers->error.isEmpty()) status_->setText(answers->error);
-      else if (!tell) return;
+      else if (!tell || said != last_goal_status_) return;  // goal_status 가 답보다 먼저 왔다: 그것이 더 말한다
       else if (answers->canceled) srf_viz::qt::say(status_, "srf-nav.navigation.cancel_requested");
       else if (answers->waiting == 0) srf_viz::qt::say(status_, "srf-nav.navigation.there_is_no_goal_to");
     });

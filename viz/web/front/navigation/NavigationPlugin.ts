@@ -25,6 +25,7 @@ export class NavigationPlugin implements SrfViz.PluginDefinition {
   private readonly goals: Goals;
   private readonly settings: CostmapSettings;
   private slamMode = 'idle';
+  private heard = 0;  // goal_status, how many
   readonly menu: SrfViz.PluginMenu<NavigationPanel>;
   readonly overlays: SrfViz.Overlay[];
   /** costmapCanvas: 다른 플러그인의 지도에도 같은 색으로 */
@@ -91,6 +92,7 @@ export class NavigationPlugin implements SrfViz.PluginDefinition {
     new TargetLines(host, 'goal_status', '-', (lines) => panel.showTargets(lines));
     host.onTopic('slam_status', ({ data }) => { this.slamMode = String(data || 'idle'); this.show(); });
     host.onTopic('goal_status', ({ data }) => {
+      this.heard++;
       const text = data || '-';
       panel.showStatus(text, /fail|error|abort|cancel/i.test(text) ? 'bad' : /succeed|reached|done|preview/i.test(text) ? 'ok' : 'warn');
     });
@@ -102,7 +104,8 @@ export class NavigationPlugin implements SrfViz.PluginDefinition {
   private async stop() {
     this.goals.drop();
     InitialPose.of(this.host).disarm();
-    const { ok, canceled } = await this.goals.cancel();
+    const { heard } = this, { ok, canceled } = await this.goals.cancel();
+    if (ok && heard !== this.heard) return;  // goal_status came before the answer: it says more
     this.panel.showStatus(!ok ? t('srf-nav.navigation.some_robots_did_not_get') : canceled ? t('srf-nav.navigation.cancel_requested') : t('srf-nav.navigation.there_is_no_goal_to'), ok ? 'warn' : 'bad');
   }
 

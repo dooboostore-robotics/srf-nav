@@ -11,10 +11,13 @@ const { playPage } = await import(viz + '/tests/web/play_page.mjs');
 // 브라우저 안에서 돈다. sent = 로봇에게 나간 것 [무엇, ★]
 const PAGE = async () => {
   const sent = [], topics = {}, tools2 = [], tools3 = [], body = document.createElement('div');
-  let star = 'A';
-  const rpc = async (method) => {
+  let star = 'A', early = '';  // early: the goal_status that comes before the answer of the cancel
+  const poses = [];  // the goals that went out
+  const rpc = async (method, params) => {
     if (method === 'nav/list_plugins') return { loaded: [], available: [] };
     sent.push([method, star]);
+    if (method === 'nav/cancel') for (const told of early ? topics.goal_status : []) told({ data: early }, star);
+    if (method === 'nav/navigate_to_pose') poses.push(params);
     return { accepted: true, canceled: true };
   };
   document.body.append(body);
@@ -22,10 +25,10 @@ const PAGE = async () => {
   const host = {
     window, references, targetChanges: told(), onTopic: (name, callback) => { (topics[name] ??= []).push(callback); }, addMapTool: (tool) => tools2.push(tool), add3dTool: (tool) => tools3.push(tool),
     rpc, rpcTargets: async (method) => [{ origin: star, value: await rpc(method) }], reference: () => star, targets: () => [star], appLabel: (origin) => origin,
-    lookup: () => ({ z: 0 }), frameTransform: () => ({ x: 0, y: 0, yaw: 0 }), latest() {}, noteReferenceOnly() {}, toast() {}, addOverlay() {}, getParameters: async () => ({}),
+    lookup: () => ({ z: 0 }), frameTransform: () => ({ x: 0, y: 0, yaw: 0 }), transformPoint: (_, x, y) => ({ x, y }), latest() {}, noteReferenceOnly() {}, toast() {}, addOverlay() {}, getParameters: async () => ({}),
     sendBinary: (topic) => sent.push([topic, star]), Writer: class { f64() {} str() {} result() { return []; } },
   };
-  const { menu } = (await import('/srf_nav.js')).default.navigation(host), { factory: panel } = menu;
+  const { menu, overlays } = (await import('/srf_nav.js')).default.navigation(host), { factory: panel } = menu;
   body.append(panel);
   menu.connected(host, panel);
   await wait(50);
@@ -59,10 +62,44 @@ const PAGE = async () => {
     await wait(20);
     got[name] = sent.map((one) => one.join(' '));
   }
-  return got;
+  // The goal in the 3D view, seen from aslant: 1 m = 100 px, and 1 m up is 50 px up
+  const context = document.createElement('canvas').getContext('2d'), project3d = (x, y, z) => ({ x: 100 * x, y: 100 * y - 50 * z });
+  const at = (x, y) => ({ x, y, onPlane: (z) => ({ x: x / 100, y: (y + 50 * z) / 100 }), heightAt: () => 1 });
+  const enter = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  const grab = (event = {}) => { const one = tool(tools3); one.down(at(300, 375), event); one.move(at(400, 475)); return one; };  // its mark is drawn 0.5 m high, at (300, 375)
+  const drags = {
+    'nothing dragged': () => {},
+    'turned with Ctrl': () => { grab({ ctrlKey: true }).up(at(400, 475)); },
+    'moved': () => { grab().up(at(400, 475)); },
+    'Enter and Go while it is dragged': () => { const one = grab(); enter(); click('go'); one.up(at(400, 475)); },
+    ...Object.fromEntries(['', 'ctrlKey', 'shiftKey'].map((key) => ['cancelled ' + key, () => { grab({ [key]: true }).cancel(); }])),
+    'sent, then dragged and cancelled': () => { enter(); grab().cancel(); },
+    'placed and cancelled': () => { click('cancel_stop'); click('go'); const one = tool(tools3); one.down(at(300, 400), {}); one.move(at(400, 400)); one.cancel(); },
+  };
+  const goals = {};
+  for (const [name, drag] of Object.entries(drags)) {
+    click('cancel_stop');
+    await wait(650);
+    poses.length = 0;
+    click('go');
+    press3();
+    for (const { order3d, draw3d } of overlays) if (order3d === 50 || order3d === 70) draw3d(context, { project3d });
+    drag();
+    const early = poses.length;
+    enter();
+    await wait(20);
+    goals[name] = [early, ...poses.map(({ x, y, z, yaw }) => [x, y, z, yaw].map((value) => Math.round(value * 1000) / 1000).join(' '))];
+  }
+  const said = [];
+  for (early of ['', 'canceled']) {
+    click('cancel_stop');
+    await wait(20);
+    said.push(['srf-nav.navigation.cancel_requested', 'canceled'].filter((text) => body.innerText.split('\n').some((line) => line.trim() === text)));
+  }
+  return { got, goals, said };
 };
 const page = await playPage({ '/srf_nav.js': nav, '/srf_map.js': map + '/artifacts/viz/web/srf_map.js' });
-const got = await page.evaluate('(' + PAGE + ')()');
+const { got, goals, said } = await page.evaluate('(' + PAGE + ')()');
 await page.close();
 const go = 'nav/navigate_to_pose A', stop = 'nav/cancel A';
 assert.deepEqual(got, {
@@ -80,4 +117,16 @@ assert.deepEqual(got, {
   'another robot after waypoints': [],
   'waypoints go to the robot they were set for': ['nav/navigate_through_poses A'],
 });
+assert.deepEqual(goals, {
+  'nothing dragged': [0, '3 4 0 0'],
+  'turned with Ctrl': [0, '3 4 0 0.785'],  // on the plane where it is drawn
+  'moved': [0, '4 5 0 0'],
+  'Enter and Go while it is dragged': [0, '4 5 0 0'],
+  'cancelled ': [0, '3 4 0 0'],
+  'cancelled ctrlKey': [0, '3 4 0 0'],
+  'cancelled shiftKey': [0, '3 4 0 0'],
+  'sent, then dragged and cancelled': [1, '3 4 0 0'],
+  'placed and cancelled': [0],
+});
+assert.deepEqual(said, [['srf-nav.navigation.cancel_requested'], ['canceled']]);  // the answer does not cover what goal_status said
 console.log('ok');

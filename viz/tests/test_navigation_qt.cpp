@@ -73,13 +73,17 @@ struct Robot {
       wait();
       return srf_engine::CancelGoalResponse{true};
     });
-    node.create_timer(0.1, [this] { node.publish("odom", msgs::Odometry{}), node.publish("slam_status", msgs::String{"localization"}); });
+    node.create_timer(0.1, [this] {
+      node.publish("odom", msgs::Odometry{}), node.publish("slam_status", msgs::String{"localization"});
+      if (const char* text = goal_status) node.publish("goal_status", msgs::String{text}, srf_engine::QOS_LATCHED);
+    });
   }
   ~Robot() { silent = false; }
   void wait() {
     for (++asked; silent;) std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
   std::atomic<bool> silent{false};
+  std::atomic<const char*> goal_status{nullptr};
   std::atomic<int> asked{0}, goals{0}, canceled{0}, all_canceled{0};  // canceled: 받은 목표 하나만, all_canceled: 그 로봇의 목표 모두
   srf_engine::Context context;
   srf_engine::Node node{context, "arm"};
@@ -192,6 +196,23 @@ TEST(qt_navigation_buttons_do_not_hold_up_the_window) {
   f.hung.silent = false;
   CHECK(f.until([&] { return f.hung.goals == 1 && f.hung.canceled == 1; }));
   CHECK(!f.until([&] { return f.says("Going to"); }, 500));
+}
+
+// 취소됐다는 goal_status 가 취소의 답보다 먼저 와도, 늦은 답이 그것을 덮지 않는다
+TEST(qt_navigation_a_late_answer_does_not_cover_the_goal_status) {
+  Fixture f;
+  f.look_at("live");
+  f.live.goal_status = "driving there";
+  CHECK(f.until([&] { return f.says("driving there"); }));
+  f.click("Cancel / stop");
+  CHECK(f.until([&] { return f.says("cancel requested"); }));  // 아무 말도 없으면 답을 적는다
+  f.live.silent = true;
+  f.click("Cancel / stop");
+  CHECK(f.until([&] { return f.live.all_canceled == 2; }));
+  f.live.goal_status = "canceled there";
+  CHECK(f.until([&] { return f.says("canceled there"); }));
+  f.live.silent = false;
+  CHECK(!f.until([&] { return !f.says("canceled there"); }, 700));
 }
 
 // 정지했거나 다른 로봇을 고르면 앞에 고르던 것 (모드 · 경유점 · 놓아 둔 목표) 이 남지 않는다: 남으면 그 다음 누르기가 로봇을 움직인다

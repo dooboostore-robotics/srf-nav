@@ -6,6 +6,9 @@ import { arrowHead } from './arrow_head.ts';
 const FLOOR = 0.05;  // m, 3D 에서 바닥에 놓는 것
 const ORANGE = '#ffb36b', GREEN = '#54d18c';
 
+/** 3D 에서 표식이 그려지는 높이: 높이 없는 목표는 0.5 m 에 보인다 */
+export const drawnHeight = ({ z }: Goal) => z || 0.5;
+
 /** 보낸 · 놓아 둔 목표와 경유점 */
 export class GoalDrawing {
   private project?: SrfViz.View3d['project3d'];  // 마지막으로 그린 3D 화면의 것
@@ -13,7 +16,7 @@ export class GoalDrawing {
   constructor(private readonly host: NavigationHost, private readonly goals: Goals) {}
 
   /** 3D 화면에서 그 목표의 표식이 있는 자리 */
-  markOf({ x, y, z }: Goal) { return this.project?.(x, y, z || 0.5) ?? null; }
+  markOf(goal: Goal) { return this.project?.(goal.x, goal.y, drawnHeight(goal)) ?? null; }
 
   draw2d(context: CanvasRenderingContext2D, info: SrfViz.View2d) {
     this.goal2d(context, info);
@@ -124,7 +127,7 @@ export class GoalDrawing {
     this.project = project3d;
     const goal = this.goals.last, at = goal && this.host.frameTransform('map');
     if (!goal || !at) return;
-    const { x, y } = this.host.transformPoint(at, goal.x, goal.y), z = goal.z || 0.5, bottom = project3d(x, y, 0), top = project3d(x, y, z);
+    const { x, y } = this.host.transformPoint(at, goal.x, goal.y), z = drawnHeight(goal), bottom = project3d(x, y, 0), top = project3d(x, y, z);
     if (!bottom || !top) return;
     if (goal.z || goal.draft) {
       context.fillStyle = '#c9d4e3';

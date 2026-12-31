@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Web, Qt: the answer to "Cancel / stop" no longer covers a `goal_status` that came before it ("canceled" was often replaced by "cancel requested").
+- Web, 3D view: the mark of a goal is dragged on the plane where it is drawn: one without a height jumped away and turned the wrong way. A drag that is given up puts the goal back, and Enter or "Go" during a drag sends nothing.
 - Web: "Cancel / stop" also switches off the initial pose. Before, the next press on the map still moved the App's position.
 - Web, Qt: what was chosen (the mode, waypoints, a goal placed in the 3D view) is dropped by "Cancel / stop" and when another App becomes the reference ★. Before, the next press on the map or "Go" sent it, to the other robot too. A double click on "Go" sends the placed goal and does not turn the mode on again. Web: Enter on a focused button presses that button; on "Cancel / stop" it sent the placed goal.
 - Qt: goals, "Cancel / stop", the costmap settings and the map editor do not hold up the window either. "Cancel / stop" stops the wheels first, then asks every target at once; a goal that is taken after it is canceled. The map editor is locked while it opens, saves or deletes a map.
