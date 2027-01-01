@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Costmap: a beam that did not measure (`NaN`, REP 117: it ends on the robot itself) no longer clears the obstacles behind it. Infinity (nothing there) clears as before.
 - frontier_explorer went on to the next frontier when somebody canceled the goal it was driving to, so "Cancel / stop" did not stop the robot for long, and a goal of a person was replaced. Now that ends the exploration. A cancel of the exploration itself is noticed within 0.1 s (was up to `replan_period`).
 - Web, Qt: the answer to "Cancel / stop" no longer covers a `goal_status` that came before it ("canceled" was often replaced by "cancel requested").
 - Web, 3D view: the mark of a goal is dragged on the plane where it is drawn: one without a height jumped away and turned the wrong way. A drag that is given up puts the goal back, and Enter or "Go" during a drag sends nothing.

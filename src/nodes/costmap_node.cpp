@@ -350,6 +350,7 @@ void CostmapNode::on_scan(const std::string& source, const srf_engine::msgs::Las
   std::set<std::pair<int, int>> clears;
   for (std::size_t index = 0; index < scan.ranges.size(); ++index) {
     const float range = scan.ranges[index];
+    if (std::isnan(range)) continue;  // 재지 못한 광선 (제 몸에 가림 — REP 117): 뒤에 무엇이 있는지 모르니 알던 장애물을 지우지 않는다. inf 는 "끝까지 아무것도 없다"
     const bool hit = std::isfinite(range) && range >= scan.range_min && range <= scan.range_max;
     const double reach = std::min(hit ? static_cast<double>(range) : scan.range_max, raytrace_max_range_.value());
     const double angle = yaw + scan.angle_min + static_cast<double>(index) * scan.angle_increment;

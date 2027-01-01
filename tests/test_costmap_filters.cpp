@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <thread>
 #include <vector>
@@ -192,4 +193,29 @@ SRF_TEST(costmap_footprint_clearing_and_denoise_layer) {
   CHECK_EQ(srf_nav::FREE_SPACE, at(1.525, 1.375));
   CHECK_EQ(srf_nav::FREE_SPACE, at(1.525, 1.725));
   CHECK_EQ(srf_nav::LETHAL_OBSTACLE, at(1.475, 1.525));
+}
+
+// A beam that ends on the robot itself (NaN, REP 117) did not see what is behind: an obstacle known there stays. A beam that meets nothing (inf) clears it
+SRF_TEST(nav_costmap_keeps_what_is_behind_a_beam_that_did_not_measure) {
+  srf_engine::Context context;
+  srf_engine::Node source(context, "source");
+  srf_nav::CostmapNode costmap(context, "local_costmap",
+                               {{"global_frame", std::string("odom")}, {"plugins", std::vector<std::string>{"obstacle_layer"}}, {"rolling_window", true}, {"update_frequency", 20.0}});
+  srf_engine::msgs::TFMessage tf;
+  srf_engine::msgs::TransformStamped t;
+  t.header.frame_id = "odom", t.child_frame_id = "base_footprint", t.transform.rotation.w = 1.0;
+  tf.transforms.push_back(t);
+  t.header.frame_id = "base_footprint", t.child_frame_id = "laser";
+  tf.transforms.push_back(t);
+  source.publish("tf_static", tf, srf_engine::QOS_LATCHED);
+  srf_engine::msgs::LaserScan scan;
+  scan.header.frame_id = "laser", scan.angle_increment = 0.1, scan.range_min = 0.1, scan.range_max = 5.0;
+  const auto seen = [&](float range) {
+    scan.ranges = {range};
+    source.publish("scan", scan, srf_engine::QOS_SENSOR_DATA);
+    return costmap.costmap() && costmap.costmap()->cost_at(1.02, 0.02) == srf_nav::LETHAL_OBSTACLE;
+  };
+  CHECK(wait_until([&] { return seen(1.02F); }));
+  CHECK(!wait_until([&] { return !seen(std::numeric_limits<float>::quiet_NaN()); }, 1.0));
+  CHECK(wait_until([&] { return !seen(std::numeric_limits<float>::infinity()); }));
 }
