@@ -85,7 +85,8 @@ If no map has been received yet or the `map → base_footprint` TF can't be read
 
 - No frontiers left → `complete` (ok=true)
 - `max_seconds` exceeded → `time` (ok=true)
-- Canceled → `cancelled` (ok=false, action status `Canceled`). While driving, a cancel is noticed at the next check (up to `replan_period` seconds)
+- Canceled → `cancelled` (ok=false, action status `Canceled`). While driving, a cancel is noticed within 0.1 s
+- Somebody else canceled the `navigate_to_pose` goal it was driving to ("Cancel / stop" of a viewer), or sent another goal → `cancelled` too: it does not go on to the next frontier
 - Case 3 above → `no_map` / `no_tf` (ok=false)
 
 ## Interface
@@ -109,6 +110,8 @@ If no map has been received yet or the `map → base_footprint` TF can't be read
 | In | value of `map_topic` (default `map`) | `nav_msgs/OccupancyGrid` | `QOS_LATCHED` | SLAM map |
 | In | `tf`, `tf_static` | `tf2_msgs/TFMessage` | `QOS_TF` / `QOS_TF_STATIC` | Robot pose |
 
+| Out | `explore_status` | `std_msgs/String` | `QOS_LATCHED` | `idle` · `exploring frontiers=<n>` · the `reason` it ended with. The SLAM panel shows its button only for an App that publishes this |
+
 ### Actions called
 
 | Name | Type |
@@ -125,6 +128,10 @@ If no map has been received yet or the `map → base_footprint` TF can't be read
 | `blacklist_radius` | double | `0.5` | > 0 | Radius for the blacklist and the "already seen" check (m) |
 | `replan_period` | double | `3.0` | > 0 | Progress check period (s) |
 | `goal_timeout` | double | `60.0` | > 0 | Max time to spend on one goal (s) |
+
+## In the viewer
+
+The **SLAM** panel of the web viewer has the button "Make the map by itself": it switches SLAM on if it is off and sends an `explore` goal of up to one hour to every target, and it stops it again. Qt and the terminal do not have the button.
 
 ## Example
 
@@ -160,7 +167,6 @@ auto result = srf_engine::Json::parse(text ? text->data : "").value_or(srf_engin
 - Elapsed times (`max_seconds`, `goal_timeout`, the 10 s wait) are measured on the **wall clock (steady_clock)**. Even if simulation time runs faster, these elapse in real seconds.
 - The robot pose is read from TF at time `now() − 0.05 s`. If TF is older than that, the lookup fails and it waits as "no TF".
 - The blacklist is cleared for each goal. Only one goal runs at a time (the SRF ActionServer runs goals sequentially).
-- The header comment lists only `complete|time|no_map` for `reason`, but `cancelled` and `no_tf` also occur.
 
 ## Related docs
 

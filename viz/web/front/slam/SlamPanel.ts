@@ -11,10 +11,14 @@ type Level = [text: Said, level?: 'ok' | 'warn' | 'bad' | ''];
 export interface SlamPanel extends HTMLElement {
   /** the same service call to every target. Fails with what the Apps answered */
   toTargets<T>(method: string, params: object, ok: (value: T) => boolean | undefined): Promise<unknown>;
+  /** every target stops making the map by itself. Fails with what the Apps answered */
+  stopExploring(): Promise<unknown>;
   /** slam_status */
   showMode(mode: string): void;
   /** collision_status */
   showCollision(status: string): void;
+  /** explore_status. Only an App that can make the map by itself says it */
+  showExplore(status: string): void;
   /** one line for each target. Empty: there is only one */
   showTargets(lines: string[]): void;
   showConfig(config: Config): void;
@@ -29,10 +33,13 @@ export default (w: Window) => {
   @elementDefine(tagName, { window: w })
   class SlamPanelImpl extends w.HTMLElement implements SlamPanel {
     toTargets!: SlamPanel['toTargets'];
+    stopExploring!: SlamPanel['stopExploring'];
     private mode = 'idle';
     private collision = true;
     private modeSaid: Level = ['-'];
     private collisionSaid: Level = ['-'];
+    private explore = '';
+    private exploreSaid: Level = ['-'];
     private lines: string[] = [];
     private config: Config = null;
     @query('.mode') private modeText!: HTMLElement | null;
@@ -40,6 +47,9 @@ export default (w: Window) => {
     @query('.targets') private targets!: HTMLElement;
     @query('.slam-switch') private slamSwitch!: HTMLButtonElement;
     @query('.collision-switch') private collisionSwitch!: HTMLButtonElement;
+    @query('.explore-field') private exploreField!: HTMLElement;
+    @query('.explore') private exploreText!: HTMLElement;
+    @query('.explore-switch') private exploreSwitch!: HTMLButtonElement;
     @query('.setup') private setup!: HTMLElement;
 
     @onConnectedBody
@@ -51,11 +61,13 @@ export default (w: Window) => {
         </style>
         <div class="field"><label>SLAM</label><div class="value mode">-</div></div>
         <div class="field"><label>${t('srf-nav.slam.collision_monitor_2')}</label><div class="value collision">-</div></div>
+        <div class="field explore-field" hidden><label>${t('srf-nav.slam.explore')}</label><div class="value explore">-</div></div>
         <div class="muted targets" hidden></div>
         <div class="btn-row">
           <button type="button" class="slam-switch">${t('srf-nav.slam.start_slam')}</button>
           <button type="button" class="collision-switch primary">${t('srf-nav.slam.collision_monitor_on')}</button>
         </div>
+        <div class="btn-row"><button type="button" class="explore-switch" title="${t('srf-nav.slam.explore_what')}" hidden></button></div>
         <div class="setup"></div>
       `;
     }
@@ -73,6 +85,16 @@ export default (w: Window) => {
       this.draw();
     }
 
+    showExplore(status: string) {
+      const left = status.match(/frontiers=(\d+)/)?.[1];
+      this.explore = status;
+      this.exploreSaid = this.exploring ? [left ? t('srf-nav.slam.exploring_left', left) : t('srf-nav.slam.exploring'), 'ok']
+        : status === 'complete' ? [t('srf-nav.slam.explore_complete'), 'ok'] : status === 'idle' ? ['-'] : status === 'cancelled' ? [t('srf-nav.slam.explore_cancelled')]
+        : status === 'time' ? [t('srf-nav.slam.explore_time'), 'warn'] : status === 'no_map' ? [t('srf-nav.slam.explore_no_map'), 'bad'] : status === 'no_tf' ? [t('srf-nav.slam.explore_no_tf'), 'bad'] : [status];
+      this.draw();
+    }
+    private get exploring() { return this.explore.startsWith('exploring'); }
+
     showTargets(lines: string[]) {
       this.lines = lines;
       this.draw();
@@ -85,7 +107,8 @@ export default (w: Window) => {
 
     clear() {
       this.mode = 'idle';
-      this.modeSaid = this.collisionSaid = ['-'];
+      this.explore = '';
+      this.modeSaid = this.collisionSaid = this.exploreSaid = ['-'];
       this.draw();
     }
 
@@ -95,6 +118,8 @@ export default (w: Window) => {
       if (!this.modeText) return;
       setLevel(this.modeText, ...this.modeSaid);
       setLevel(this.collisionText, ...this.collisionSaid);
+      setLevel(this.exploreText, ...this.exploreSaid);
+      this.exploreField.hidden = this.exploreSwitch.hidden = !this.explore;
       this.targets.hidden = !this.lines.length;
       this.targets.textContent = this.lines.join('\n');
       const running = this.mode === 'mapping';  // 이미 매핑 중이면 버튼이 Stop SLAM 으로 보여야 한다
@@ -103,6 +128,9 @@ export default (w: Window) => {
       say(this.slamSwitch, waiting ? t('srf-nav.slam.this_app_has_not_started') : '', 'title');
       this.slamSwitch.classList.toggle('danger', running);
       this.slamSwitch.disabled = waiting;
+      say(this.exploreSwitch, this.exploring ? t('srf-nav.slam.explore_stop') : t('srf-nav.slam.explore_start'));
+      this.exploreSwitch.classList.toggle('danger', this.exploring);
+      this.exploreSwitch.disabled = waiting && !this.exploring;
       say(this.collisionSwitch, this.collision ? t('srf-nav.slam.collision_monitor_on') : t('srf-nav.slam.collision_monitor_off'));
       this.collisionSwitch.classList.toggle('primary', this.collision);
       this.collisionSwitch.classList.toggle('danger', !this.collision);
@@ -118,6 +146,19 @@ export default (w: Window) => {
         await this.toTargets('map/slam_mode', { mode }, (value: { ok: boolean }) => value.ok);
       } catch (error) {
         this.modeSaid = [t('srf-nav.slam.slam_mode_not_changed_2', (error as Error).message), 'bad'];
+        this.draw();
+      }
+    }
+
+    @eventClickDelegateLight('.explore-switch')
+    async onExplore() {
+      const ok = (value: { ok: boolean }) => value.ok;
+      try {
+        if (this.exploring) return await this.stopExploring();
+        if (this.mode !== 'mapping') await this.toTargets('map/slam_mode', { mode: 'mapping' }, ok);
+        await this.toTargets('nav/explore', {}, ok);
+      } catch (error) {
+        this.exploreSaid = [t('srf-nav.slam.explore_failed', (error as Error).message), 'bad'];
         this.draw();
       }
     }

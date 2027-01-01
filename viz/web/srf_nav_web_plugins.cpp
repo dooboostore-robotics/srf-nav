@@ -200,6 +200,7 @@ void SlamWebPlugin::configure(srf_viz::web::VizWebHost& host) {
   host.add_www(SRF_NAV_VIZ_WEB_WWW);
   host.add_topic({"slam_status", srf_engine::net::Kind::String, srf_engine::QOS_LATCHED});
   host.add_topic({"collision_status", srf_engine::net::Kind::String, srf_engine::QOS_LATCHED});
+  host.add_topic({"explore_status", srf_engine::net::Kind::String, srf_engine::QOS_LATCHED});
   srf_map::viz::add_slam_config(host);
   WebRpc& rpc = host.rpc();
   srf_engine::Context& context = host.context();
@@ -209,6 +210,17 @@ void SlamWebPlugin::configure(srf_viz::web::VizWebHost& host) {
     srf_engine::Json result = srf_engine::Json::object();
     result["ok"] = response.data;
     return result;
+  });
+  // 혼자 지도 만들기 (FrontierExplorerNode). 어떻게 되는지는 explore_status 로 온다
+  const auto explore = std::make_shared<srf_engine::ActionClient<srf_engine::msgs::String, srf_engine::msgs::String, srf_engine::msgs::String>>(context, "explore");
+  rpc.add_service("nav/explore", [explore](const srf_engine::Json&) {
+    srf_engine::Json result = srf_engine::Json::object();
+    result["ok"] = explore->send_goal(srf_engine::msgs::String{R"({"max_seconds":3600})"})->accepted();
+    return result;
+  });
+  rpc.add_action_cancel("nav/explore_cancel", [explore](const srf_engine::Json&) {
+    explore->cancel_all_goals();
+    return srf_engine::Json::object();
   });
 }
 

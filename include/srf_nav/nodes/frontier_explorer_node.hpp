@@ -33,7 +33,8 @@ std::vector<Frontier> find_frontiers(const srf_engine::msgs::OccupancyGrid& grid
 // explore_lite(m-explore) 흉내: SLAM 이 만드는 map 에서 프론티어를 골라 navigate_to_pose 로 보내고,
 // 프론티어가 없어질 때까지(또는 시간이 다 될 때까지) 반복한다. 못 간 목표는 블랙리스트에 넣는다.
 // action: explore (goal String JSON {"max_seconds":300,"min_frontier":5} → feedback {"goal":[x,y],"frontiers":n,
-//         "goals":k,"elapsed":s} → result {"ok":true,"reason":"complete|time|no_map","goals":k,"failed":f})
+//         "goals":k,"elapsed":s} → result {"ok":true,"reason":"complete|time|cancelled|no_map|no_tf","goals":k,"failed":f})
+// 지금 상태는 explore_status 토픽 (latched String): idle · exploring [frontiers=n] · 끝난 까닭 (reason). 가던 목표를 남이 취소하거나 바꾸면 cancelled 로 끝난다
 class FrontierExplorerNode final : public srf_engine::Node {
  public:
   explicit FrontierExplorerNode(srf_engine::Context& context, std::string name = "explore",

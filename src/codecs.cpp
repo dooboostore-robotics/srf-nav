@@ -404,6 +404,23 @@ void register_speed_limit() {
       [](std::string& out, const SpeedLimit& limit) { out += std::string("{\"percentage\":") + (limit.percentage ? "true" : "false") + ",\"speed_limit\":" + std::to_string(limit.speed_limit) + "}"; });
 }
 
+// 혼자 지도 만들기 (FrontierExplorerNode): goal · feedback · result 가 모두 String 의 JSON
+void register_explore() {
+  const auto encode = [](const std::any& value) -> std::vector<std::uint8_t> {
+    const auto* text = std::any_cast<srf_engine::msgs::String>(&value);
+    if (text == nullptr) return {};
+    RpcWriter w;
+    w.str(text->data);
+    return std::move(w.data);
+  };
+  const auto decode = [](const std::uint8_t* data, std::size_t size) -> std::any {
+    RpcReader r(data, size);
+    srf_engine::msgs::String text{r.str()};
+    return r.ok() ? std::any(std::move(text)) : std::any{};
+  };
+  srf_engine::net::register_action_codec({"explore", encode, decode, encode, decode, encode, decode});
+}
+
 }  // namespace
 
 void register_codecs() {
@@ -411,6 +428,7 @@ void register_codecs() {
   std::call_once(once, [] {
     register_action_codecs();
     register_speed_limit();
+    register_explore();
     srf_map::register_codecs();  // the map services moved to srf-map; nav viewers and clients still get them here
   });
 }

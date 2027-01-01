@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- frontier_explorer went on to the next frontier when somebody canceled the goal it was driving to, so "Cancel / stop" did not stop the robot for long, and a goal of a person was replaced. Now that ends the exploration. A cancel of the exploration itself is noticed within 0.1 s (was up to `replan_period`).
 - Web, Qt: the answer to "Cancel / stop" no longer covers a `goal_status` that came before it ("canceled" was often replaced by "cancel requested").
 - Web, 3D view: the mark of a goal is dragged on the plane where it is drawn: one without a height jumped away and turned the wrong way. A drag that is given up puts the goal back, and Enter or "Go" during a drag sends nothing.
 - Web: "Cancel / stop" also switches off the initial pose. Before, the next press on the map still moved the App's position.
@@ -40,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Web: the SLAM panel makes the map by itself. "Make the map by itself" switches SLAM on and sends an `explore` goal to every target, and stops it again. Only for an App with a `FrontierExplorerNode`, which says what it does on the new topic `explore_status` (latched). Remote peers can send `explore` goals.
 - costmap: service `<node>/clear_entirely_<node>` (Nav2) forgets what the sensors marked. Call it after the robot was given a new pose.
 - controller_server: `goal_slowdown_dist` (default `0.6`, as before): how near the end it starts to slow down.
 - The actions `backup` and `spin` go over the network: another App can tell a robot to back up a little or to turn on the spot.

@@ -13,8 +13,8 @@ namespace srf_nav::viz {
 //                waypoints and the map tool (click/drag = goal, Initialpose Estimate, waypoints); relays the costmaps, plan,
 //                local_plan, goal_status, slam_status; nav/navigate_to_pose, nav/compute_path_to_pose, nav/navigate_through_poses,
 //                nav/compute_path_through_poses, nav/cancel (the nav2 actions of bt_navigator / planner_server)
-//   slam       — web/front/slam/; relays slam_status, collision_status; map/slam_mode (map_catalog/set_slam_mode), slam/config (the SLAM
-//                setup running in the app). Saved maps are the "maps" panel of srf-map
+//   slam       — web/front/slam/; relays slam_status, collision_status, explore_status; map/slam_mode (map_catalog/set_slam_mode),
+//                nav/explore, nav/explore_cancel (the explore action of FrontierExplorerNode), slam/config (the SLAM setup running in the app). Saved maps are the "maps" panel of srf-map
 //   mapeditor  — web/front/mapeditor/; the map/* RPCs and topics of srf-map (add_map_catalog)
 // The core viewer (srf-viz www/app.js) also calls nav/* for click-to-go and cancel; with "navigation" registered
 // those work too.

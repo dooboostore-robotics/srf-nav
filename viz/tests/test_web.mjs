@@ -132,10 +132,24 @@ const PAGE = async () => {
     await wait(20);
     look(name);
   }
-  return { got, goals: placed, said, news };
+  // the SLAM tab: the map by itself. An App without that part never says explore_status
+  const asked = [], alone = [], slam = (await import('/srf_nav.js')).default.slam({ ...host,
+    callServiceToTargets: async (method, params) => { asked.push([method, params.mode ?? ''].join(' ').trim()); return [{ origin: 'A', value: { ok: true } }]; },
+    cancelGoalToTargets: async (method) => { asked.push(method); return [{ origin: 'A', value: {} }]; } }).menu.factory;
+  body.append(slam);
+  await wait(50);
+  const tell = (topic, data) => { for (const told of topics[topic]) told({ data }, star); }, alight = slam.querySelector('.explore-switch');
+  const see = () => alone.push(alight.hidden ? 'hidden' : [alight.innerText.trim(), slam.querySelector('.explore').textContent].join(' | '));
+  tell('slam_status', 'idle'), see();
+  tell('explore_status', 'idle'), see(), alight.click(), await wait(20);
+  tell('slam_status', 'mapping'), alight.click(), await wait(20);
+  tell('explore_status', 'exploring frontiers=3'), see(), alight.click(), await wait(20);
+  for (const end of ['complete', 'cancelled', 'no_map']) tell('explore_status', end), see();
+  choose('B'), see();
+  return { got, goals: placed, said, news, asked, alone };
 };
 const page = await playPage({ '/srf_nav.js': nav, '/srf_map.js': map + '/artifacts/viz/web/srf_map.js' });
-const { got, goals, said, news } = await page.evaluate('(' + PAGE + ')()');
+const { got, goals, said, news, asked, alone } = await page.evaluate('(' + PAGE + ')()');
 await page.close();
 const go = 'nav/navigate_to_pose A', stop = 'nav/cancel A';
 assert.deepEqual(got, {
@@ -174,4 +188,7 @@ assert.deepEqual(news, [
   ['stopped', '', 'canceled'],
   ['another robot', '', '-'],
 ]);
+assert.deepEqual(asked, ['map/slam_mode mapping', 'nav/explore', 'nav/explore', 'nav/explore_cancel']);  // SLAM is switched on only when it is off
+assert.deepEqual(alone, ['hidden', 'srf-nav.slam.explore_start | -', 'srf-nav.slam.explore_stop | srf-nav.slam.exploring_left',
+  ...['complete', 'cancelled', 'no_map'].map((end) => `srf-nav.slam.explore_start | srf-nav.slam.explore_${end}`), 'hidden']);
 console.log('ok');

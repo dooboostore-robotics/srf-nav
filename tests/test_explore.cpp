@@ -1,5 +1,8 @@
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -107,6 +110,49 @@ SRF_TEST(explore_counts_a_goal_with_an_error_code_as_failed) {
   const auto result = srf_engine::Json::parse(data ? data->data : "").value_or(srf_engine::Json());
   CHECK(result["goals"].as_int() >= 1);
   CHECK_EQ(result["goals"].as_int(), result["failed"].as_int());
+}
+
+// 정지 단추가 (또는 사람의 새 목표가) 가던 목표를 거두면 다음 곳으로 가지 않고 끝낸다. 상태는 explore_status 로
+SRF_TEST(explore_ends_when_somebody_else_cancels_or_replaces_its_goal) {
+  for (const bool replaced : {false, true}) {
+    srf_engine::Context context;
+    srf_engine::Node world(context, "world");
+    srf_engine::msgs::TransformStamped t;
+    t.header = srf_engine::msgs::Header{0.0, "map"};
+    t.child_frame_id = "base_footprint";
+    t.transform.translation = {1.0, 5.0, 0.0};
+    t.transform.rotation.w = 1.0;
+    srf_engine::msgs::TFMessage tf;
+    tf.transforms.push_back(t);
+    world.publish("tf_static", tf, srf_engine::QOS_LATCHED);
+    world.publish("map", room(30), srf_engine::QOS_LATCHED);
+    std::atomic<int> goals{0};
+    srf_engine::ActionServer<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback, srf_nav::NavigateToPoseResult> nav(world, srf_nav::NAVIGATE_TO_POSE_ACTION, [&](auto& handle) {
+      ++goals;
+      for (int i = 0; i < 300 && !replaced && !handle.is_cancel_requested(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      srf_nav::NavigateToPoseResult result;
+      result.error_msg = replaced ? "replaced" : "canceled";  // bt_navigator 처럼: error_code 는 NONE
+      return result;
+    });
+    std::mutex mutex;
+    std::vector<std::string> told;
+    const auto status = world.subscribe<srf_engine::msgs::String>("explore_status", [&](const srf_engine::msgs::String& now) { std::lock_guard<std::mutex> lock(mutex); told.push_back(now.data); }, srf_engine::QOS_LATCHED);
+    srf_nav::FrontierExplorerNode explorer(context, "explore");
+    srf_engine::ActionClient<srf_engine::msgs::String, srf_engine::msgs::String, srf_engine::msgs::String> client(world, "explore");
+    srf_engine::ActionClient<srf_nav::NavigateToPoseGoal, srf_nav::NavigateToPoseFeedback, srf_nav::NavigateToPoseResult> stop(world, srf_nav::NAVIGATE_TO_POSE_ACTION);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    const auto handle = client.send_goal(srf_engine::msgs::String{"{}"});
+    for (int i = 0; i < 200 && goals == 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    if (!replaced) CHECK(stop.cancel_all_goals());
+    const auto outcome = handle->result(2.0);
+    CHECK(outcome.status != srf_engine::GoalStatus::Accepted);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK_EQ(1, goals.load());
+    std::lock_guard<std::mutex> lock(mutex);
+    CHECK_EQ(std::string("idle"), told.front());
+    CHECK(std::find(told.begin(), told.end(), "exploring frontiers=1") != told.end());
+    CHECK_EQ(std::string("cancelled"), told.back());
+  }
 }
 
 SRF_TEST(explore_drives_to_frontiers_until_complete) { run_explore_drives_to_frontiers_until_complete(); }

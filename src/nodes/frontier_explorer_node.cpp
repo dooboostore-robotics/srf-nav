@@ -108,6 +108,7 @@ FrontierExplorerNode::FrontierExplorerNode(srf_engine::Context& context, std::st
         map_seen_ = true;
       },
       srf_engine::QOS_LATCHED);
+  publish("explore_status", srf_engine::msgs::String{"idle"}, srf_engine::QOS_LATCHED);  // 화면은 이것으로 이 노드가 있는 줄도 안다
   server_ = std::make_unique<Server>(*this, this->name(), [this](Handle& handle) { return execute(handle); });
   logger().info("FrontierExplorer: action=%s map=%s", this->name().c_str(), map_topic_.value().c_str());
 }
@@ -148,8 +149,10 @@ srf_engine::msgs::String FrontierExplorerNode::execute(Handle& handle) {
     out["goals"] = goals;
     out["failed"] = failed;
     out["elapsed"] = elapsed();
+    publish("explore_status", srf_engine::msgs::String{reason}, srf_engine::QOS_LATCHED);
     return srf_engine::msgs::String{out.dump()};
   };
+  publish("explore_status", srf_engine::msgs::String{"exploring"}, srf_engine::QOS_LATCHED);
   while (true) {
     if (handle.is_cancel_requested()) return result(false, "cancelled");
     if (elapsed() > max_seconds) return result(true, "time");
@@ -181,6 +184,7 @@ srf_engine::msgs::String FrontierExplorerNode::execute(Handle& handle) {
     feedback["goals"] = goals;
     feedback["elapsed"] = elapsed();
     handle.publish_feedback(srf_engine::msgs::String{feedback.dump()});
+    publish("explore_status", srf_engine::msgs::String{"exploring frontiers=" + std::to_string(frontiers.size())}, srf_engine::QOS_LATCHED);
 
     srf_nav::NavigateToPoseGoal nav_goal;
     nav_goal.pose.header = srf_engine::msgs::Header{now(), global_frame_.value()};
@@ -194,9 +198,12 @@ srf_engine::msgs::String FrontierExplorerNode::execute(Handle& handle) {
       const auto goal_started = std::chrono::steady_clock::now();
       bool reached = false, gave_up = false;
       while (true) {
-        const auto outcome = nav->result(replan_period_.value());
+        auto outcome = nav->result(0.1);
+        for (double waited = 0.1; waited < replan_period_.value() && outcome.status == srf_engine::GoalStatus::Accepted && !handle.is_cancel_requested(); waited += 0.1) outcome = nav->result(0.1);
         if (outcome.status != srf_engine::GoalStatus::Accepted) {
           const auto* nav_result = std::any_cast<srf_nav::NavigateToPoseResult>(&outcome.result);  // 못 간 것도 Succeeded + error_code 로 온다
+          // 정지 단추가 취소했거나 사람이 다른 목표를 보냈다 (bt_navigator: NONE 에 까닭). 다음 곳으로 또 가지 않고 끝낸다
+          if (outcome.status == srf_engine::GoalStatus::Canceled || (nav_result && nav_result->error_code == srf_nav::NavigateToPoseResult::NONE && !nav_result->error_msg.empty())) return result(false, "cancelled");
           reached = outcome.status == srf_engine::GoalStatus::Succeeded && nav_result && nav_result->error_code == srf_nav::NavigateToPoseResult::NONE;
           break;
         }
