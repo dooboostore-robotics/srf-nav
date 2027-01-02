@@ -5,6 +5,8 @@
 #
 # core/  — Qt · 웹 · 터미널이 같이 쓰는 화면과 상관없는 모델 · 글 규칙 (srf_nav::viz_core)
 # qt/    — Qt 패널 (srf_nav::viz_qt)   web/ — 웹 패널 (srf_nav::viz_web)   tui/ — 터미널 화면 (srf_nav::viz_tui)   tests/ — 시험
+add_compile_definitions(SRF_NAV_LANG="${CMAKE_CURRENT_SOURCE_DIR}/../configs/lang")  # 글: 플러그인이 host.add_lang 으로 건넨다
+
 if(TARGET srf_map::srf_map)  # the SLAM panel and the map editor use srf-map's viz: added here whatever order the app adds the two in
   get_target_property(_srf_nav_viz_map_dir srf_map SOURCE_DIR)
   add_subdirectory(${_srf_nav_viz_map_dir}/viz ${CMAKE_CURRENT_BINARY_DIR}/srf_map_viz)
@@ -64,5 +66,3 @@ if(TARGET srf_viz::tui AND TARGET srf_nav_viz_core AND NOT TARGET srf_nav_viz_tu
     add_test(NAME srf_nav_viz_tests COMMAND srf_nav_viz_tests)
   endif()
 endif()
-
-srf_engine_translations(srf_nav_viz_core srf_nav_viz_qt srf_nav_viz_web)  # ../artifacts/lang

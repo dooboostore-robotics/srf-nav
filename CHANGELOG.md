@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The texts of the viewer plugins are in `configs/lang/` (were in `artifacts/lang/`). A plugin gives the folder to the viewer (`add_lang` of srf-viz), so they are read at start and not built in.
 - **Breaking** for a program that reads the texts: the messages of an action result (`error_msg`) are in English (were Korean), as the log is. They are keys in `artifacts/lang/` now, and the viewers show them in the language of the reader (needs the srf-engine with `i18n::received`).
 - Terminal: goals, path previews and the cancel are actions of `srf_viz::core::ActionService` (needs the srf-viz with `core/services/`); `NavActions` is gone. "Cancel / stop" does not wait for a call or a preview before it, and a goal that was not sent yet when it was pressed is dropped. No window blocks the keys while a goal or a path waits for its answer, so it can be stopped then; the next goal or path waits for that answer.
 - Web: the height layers of a costmap are read with `cloudReader` of srf-viz (needs the srf-viz that has it).

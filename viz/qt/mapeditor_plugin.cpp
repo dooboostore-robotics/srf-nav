@@ -192,12 +192,13 @@ class MapCanvas final : public QWidget {
   bool painting_ = false, panning_ = false, dirty_ = false, start_changed_ = false;
 };
 
-MapEditorPlugin::MapEditorPlugin() : VizPlugin({"mapeditor", srf_viz::i18n::english("srf-nav.common.map_editor"), "1.0", {"map_list"}}) {}
+MapEditorPlugin::MapEditorPlugin() : VizPlugin({"mapeditor", "srf-nav.common.map_editor", "1.0", {"map_list"}}) {}
 MapEditorPlugin::~MapEditorPlugin() { shutdown(); }
 
 void MapEditorPlugin::set_status(const QString& text) { status_->setText(text); }
 
 void MapEditorPlugin::initialize(VizHost& host) {
+  host.add_lang(SRF_NAV_LANG);
   if (active_) return;
   host_ = &host;
   register_codecs();  // map_catalog calls go to a robot over the peer network

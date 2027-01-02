@@ -20,6 +20,7 @@ NavigationTuiPlugin::NavigationTuiPlugin() = default;
 NavigationTuiPlugin::~NavigationTuiPlugin() = default;
 
 void NavigationTuiPlugin::install(tui::App& app) {
+  app.add_lang(SRF_NAV_LANG);
   model_ = std::make_unique<NavigationModel>(app.topics(), app.actions());
   NavigationModel& model = *model_;
 

@@ -34,6 +34,7 @@ SlamPlugin::SlamPlugin() : VizPlugin({"slam", "SLAM", "1.0", {"slam_status"}}) {
 SlamPlugin::~SlamPlugin() { shutdown(); }
 
 void SlamPlugin::initialize(VizHost& host) {
+  host.add_lang(SRF_NAV_LANG);
   if (active_) {
     return;
   }

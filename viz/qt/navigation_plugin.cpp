@@ -99,10 +99,11 @@ struct NavigationPlugin::Actions {
 };
 
 NavigationPlugin::NavigationPlugin()
-    : VizPlugin({"navigation", srf_viz::i18n::english("srf-nav.common.navigation"), "1.0", {"slam_status", "map_status", "tf"}}) {}
+    : VizPlugin({"navigation", "srf-nav.common.navigation", "1.0", {"slam_status", "map_status", "tf"}}) {}
 NavigationPlugin::~NavigationPlugin() { shutdown(); }
 
 void NavigationPlugin::initialize(VizHost& host) {
+  host.add_lang(SRF_NAV_LANG);
   if (active_) {
     return;
   }
